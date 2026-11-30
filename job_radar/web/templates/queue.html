@@ -3,7 +3,18 @@
 {% if has_any %}
 <div class="inbox">
   <div class="inbox-top">
-    {% include "_tabs.html" %}
+    <div class="inbox-lead">
+      {# Hide or show the vacancy list (#74); the choice is kept in localStorage. #}
+      <button type="button" class="btn btn-sm btn-outline-secondary list-toggle" id="list-toggle"
+              aria-controls="inbox-list" aria-pressed="false" title="Hide the vacancy list  ( [ )"
+              onclick="window.jrToggleList()">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><line x1="6" y1="2.5" x2="6" y2="13.5"/>
+        </svg>
+        <span class="visually-hidden">Hide or show the vacancy list</span>
+      </button>
+      {% include "_tabs.html" %}
+    </div>
     <div class="inbox-tools">
       <input type="hidden" class="col-filter" name="tab" value="{{ tab }}">
       <input type="hidden" class="col-filter" name="desc" value="{{ filters.desc }}">
@@ -24,8 +35,32 @@
             hx-swap="outerHTML"></span>
     </div>
   </div>
-  <div class="inbox-body">
-    <section class="inbox-list" aria-label="Vacancies">
+  <div class="inbox-body" id="inbox-body">
+    <script>
+      // Hide or show the vacancy list (#74). Runs before the list is drawn, so a hidden list never flashes.
+      (function () {
+        var KEY = "jr-list-hidden", body = document.getElementById("inbox-body");
+        function apply(hidden) {
+          body.classList.toggle("list-hidden", hidden);
+          var button = document.getElementById("list-toggle");
+          button.setAttribute("aria-pressed", hidden ? "true" : "false");
+          button.title = (hidden ? "Show" : "Hide") + " the vacancy list  ( [ )";
+        }
+        window.jrToggleList = function () {
+          var hidden = !body.classList.contains("list-hidden");
+          apply(hidden);
+          try { localStorage.setItem(KEY, hidden ? "1" : "0"); } catch (e) {}
+          if (!hidden) {
+            var item = document.querySelector("#queue-body .item.selected");
+            if (item) item.scrollIntoView({block: "nearest"});
+          }
+        };
+        var saved = null;
+        try { saved = localStorage.getItem(KEY); } catch (e) {}
+        apply(saved === "1");
+      })();
+    </script>
+    <section class="inbox-list" id="inbox-list" aria-label="Vacancies">
       <div class="list-head"><span class="sort-switch">Sort:{# by score, Claude's match % (#207) or your last action (#199) #}
         {% for value, label in [("", "Score"), ("claude", "Claude %"), ("recent", "Last action")] %}<a href="{{ filters.with_sort(value).href(tab) }}"{% if filters.sort == value %} class="active" aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</span><span class="kbd-hint">J / K to move · <button type="button" class="link" onclick="window.jrUndo()" title="Undo your last decision">Z undo</button></span></div>
       {% include "_desc_switch.html" %}
@@ -186,6 +221,9 @@
         if (link) { event.preventDefault(); window.open(link.href, "_blank", "noopener"); }
       } else if (key === "enter" && current) {
         location.href = current.getAttribute("href");
+      } else if (key === "[") {
+        event.preventDefault();
+        window.jrToggleList();
       } else if (key === "/") {
         var search = document.querySelector(".inbox-search");
         if (search) { event.preventDefault(); search.focus(); }

@@ -38,9 +38,12 @@ Pick a vacancy in the list, read the panel, decide. After **interested**, **igno
 | `O` | Open the posting on its site (LinkedIn, hh.ru, …) in a new tab |
 | `Enter` | Open the vacancy page |
 | `/` | Search |
+| `[` | Hide / show the vacancy list |
 | `Z` | Undo your last decision (works on every page) |
 
 Keys are ignored while you type in a field.
+
+**Hide the list.** The button with the sidebar icon at the left of the toolbar (or `[`) hides the vacancy list, and the panel takes the whole width. Press it again to bring the list back. The browser remembers the choice, so the queue opens the way you left it. With the list hidden, `J` / `K` and the other keys work as before: the panel moves through the same list. On a phone the list is the page, so there is no button.
 
 ### Undo
 
