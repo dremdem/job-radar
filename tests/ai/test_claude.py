@@ -904,3 +904,16 @@ def test_auto_queue_respects_the_daily_cap(session, tmp_path):
     status = claude_analysis.status(session)
     # waits for tomorrow, like the button's
     assert status.queued == 1 and status.capped
+
+
+def test_idle_status_still_polls_for_background_work(client, session):
+    # #82: the worker queues new descriptions by itself; an idle header must notice them.
+    idle = client.get("/claude/status").text
+    assert "Claude: idle" in idle
+    assert 'hx-get="/claude/status"' in idle and 'hx-trigger="every 15s"' in idle
+    assert "every 3s" not in idle
+
+    o = claude_fakes.vacancy(session)
+    claude_analysis.enqueue(session, [o.id])
+    busy = client.get("/claude/status").text
+    assert "1 queued" in busy and 'hx-trigger="every 3s"' in busy

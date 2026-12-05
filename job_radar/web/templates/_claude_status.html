@@ -1,6 +1,7 @@
 {% set s = claude_status %}
 <span id="claude-status" class="small" data-pending="{{ s.pending }}" data-recent="{{ s.recent | join(',') }}"
-  {% if s.pending %}hx-get="/claude/status" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {#- Idle polls too, slower: the worker queues new descriptions by itself (#82). #}
+  hx-get="/claude/status" hx-trigger="every {{ '3s' if s.pending else '15s' }}" hx-swap="outerHTML">
   {% if added is not none %}{{ added }} queued · {% endif %}{% if skipped %}<span class="neg">{{ skipped }} skipped: no description</span> · {% endif %}
   {% if worker_off %}<span class="neg">Claude worker is off (JOB_RADAR_CLAUDE_WORKER=false) · </span>{% endif %}
   {% set paused = claude_paused_until() if claude_paused_until is defined else "" %}
