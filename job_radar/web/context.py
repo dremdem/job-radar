@@ -210,7 +210,6 @@ def claude_context(session: sa_orm.Session, opportunity_id: int) -> dict:
         "opportunity_id": opportunity_id,
         "claude": current,
         "messages": claude_analysis.messages(session, opportunity_id),
-        "chat_ready": claude_analysis.latest_done(session, opportunity_id) is not None,
         "quick_prompts": claude_prompt.quick_prompts(_profile(session)),
         "polling": chat_pending
         or (current is not None and current.state in claude_analysis.PENDING),

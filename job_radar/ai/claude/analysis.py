@@ -3,7 +3,9 @@
 ``enqueue`` and ``enqueue_new_descriptions`` add vacancies with a description to the
 queue as ``ClaudeAnalysis`` rows; the ``Worker`` runs them in a pool of background
 threads within the daily cap from ``ClaudeSettings``, and answers chat questions
-(``ask``) by continuing the analysis session. ``status`` and ``latest_matches`` feed the
+(``ask``) by continuing the analysis session. A vacancy without a finished analysis gets
+a chat-only session instead (a row with state ``chat``, #85), started by its first question
+with what is stored about the vacancy. ``status`` and ``latest_matches`` feed the
 queue page. See docs/claude.md.
 
 Usage:
@@ -35,6 +37,8 @@ SETTINGS_KEY = "claude"
 MODELS = ("sonnet", "opus", "haiku")
 LANGUAGES = ("Russian", "English")
 PENDING = ("queued", "running")
+# A chat-only session (#85): a row in claude_analyses that is not an analysis.
+CHAT = "chat"
 
 
 MAX_PARALLEL = 8
@@ -74,9 +78,13 @@ def save_claude_settings(session: sa_orm.Session, value: ClaudeSettings) -> None
 
 
 def latest(session: sa_orm.Session, opportunity_id: int) -> models.ClaudeAnalysis | None:
+    """The latest analysis of a vacancy, whatever its state; chat-only sessions are not."""
     return session.scalar(
         sa.select(models.ClaudeAnalysis)
-        .where(models.ClaudeAnalysis.opportunity_id == opportunity_id)
+        .where(
+            models.ClaudeAnalysis.opportunity_id == opportunity_id,
+            models.ClaudeAnalysis.state != CHAT,
+        )
         .order_by(models.ClaudeAnalysis.id.desc())
         .limit(1)
     )
@@ -116,7 +124,10 @@ def enqueue_new_descriptions(session: sa_orm.Session) -> int:
                 models.SourceRecord.opportunity_id == models.Opportunity.id,
                 models.JobSnapshot.source_record_id == models.SourceRecord.id,
             ),
-            ~sa.exists().where(models.ClaudeAnalysis.opportunity_id == models.Opportunity.id),
+            ~sa.exists().where(
+                models.ClaudeAnalysis.opportunity_id == models.Opportunity.id,
+                models.ClaudeAnalysis.state != CHAT,
+            ),
         )
     ).all()
     return enqueue(session, list(ids)) if ids else 0
@@ -126,19 +137,6 @@ def without_description(session: sa_orm.Session, opportunity_ids: list[int]) -> 
     """How many of these vacancies have no description (and so are not queued)."""
     found = (session.get(models.Opportunity, i) for i in dict.fromkeys(opportunity_ids))
     return sum(1 for o in found if o is not None and not scoring_description.latest_description(o))
-
-
-def latest_done(session: sa_orm.Session, opportunity_id: int) -> models.ClaudeAnalysis | None:
-    return session.scalar(
-        sa.select(models.ClaudeAnalysis)
-        .where(
-            models.ClaudeAnalysis.opportunity_id == opportunity_id,
-            models.ClaudeAnalysis.state == "done",
-            models.ClaudeAnalysis.session_id.is_not(None),
-        )
-        .order_by(models.ClaudeAnalysis.id.desc())
-        .limit(1)
-    )
 
 
 def latest_matches(session: sa_orm.Session) -> dict[int, int]:
@@ -166,11 +164,38 @@ def messages(session: sa_orm.Session, opportunity_id: int) -> list[models.Claude
     )
 
 
+def chat_session(session: sa_orm.Session, opportunity_id: int) -> models.ClaudeAnalysis | None:
+    """The session the chat continues: the newest finished analysis or chat-only session."""
+    return session.scalar(
+        sa.select(models.ClaudeAnalysis)
+        .where(
+            models.ClaudeAnalysis.opportunity_id == opportunity_id,
+            models.ClaudeAnalysis.state.in_(("done", CHAT)),
+            models.ClaudeAnalysis.session_id.is_not(None),
+        )
+        .order_by(models.ClaudeAnalysis.id.desc())
+        .limit(1)
+    )
+
+
 def ask(session: sa_orm.Session, opportunity_id: int, text: str) -> models.ClaudeMessage | None:
-    """Queue a chat question; None when there is no finished analysis to continue."""
-    analysis = latest_done(session, opportunity_id)
-    if analysis is None or not text.strip():
+    """Queue a chat question; None when it is empty.
+
+    Without a finished analysis the question goes to a chat-only session, created here and
+    started by the worker with what is stored about the vacancy (#85)."""
+    if not text.strip():
         return None
+    analysis = chat_session(session, opportunity_id)
+    if analysis is None:
+        analysis = models.ClaudeAnalysis(
+            opportunity_id=opportunity_id,
+            model=load_claude_settings(session).model,
+            prompt_version=CHAT,
+            state=CHAT,
+            session_id=str(uuid.uuid4()),
+        )
+        session.add(analysis)
+        session.flush()
     message = models.ClaudeMessage(
         opportunity_id=opportunity_id,
         analysis_id=analysis.id,
@@ -491,27 +516,43 @@ class Worker:
             session.commit()
             analysis = question.analysis
             settings = load_claude_settings(session)
-            try:
-                reply = self.runner.run(
-                    question.text,
-                    system="\n\n".join(
-                        (
-                            claude_prompt.chat_system_prompt(
-                                settings.language, web=settings.chat_web
-                            ),
-                            claude_memory.prompt_section(session),
-                            claude_memory.WRITE_RULES,
-                        )
-                    ),
-                    model=analysis.model,
-                    resume=analysis.session_id,
-                    web=settings.chat_web,
+            system = "\n\n".join(
+                (
+                    claude_prompt.chat_system_prompt(settings.language, web=settings.chat_web),
+                    claude_memory.prompt_section(session),
+                    claude_memory.WRITE_RULES,
                 )
+            )
+            starting = analysis.state == CHAT and not _has_answers(session, analysis)
+            if starting:
+                # claude refuses a session id it has seen, even from a failed start
+                analysis.session_id = str(uuid.uuid4())
+                session.commit()
+            try:
+                if starting:
+                    reply = self.runner.run(
+                        self._chat_start(session, question),
+                        system=system,
+                        model=analysis.model,
+                        session_id=analysis.session_id,
+                        web=settings.chat_web,
+                    )
+                else:
+                    reply = self.runner.run(
+                        question.text,
+                        system=system,
+                        model=analysis.model,
+                        resume=analysis.session_id,
+                        web=settings.chat_web,
+                    )
             except Exception as e:
                 # shown under the question; ask again to retry
                 question.state, question.error = "failed", str(e) or e.__class__.__name__
             else:
                 question.state, question.error = "done", None
+                if starting:
+                    analysis.session_id = reply.session_id or analysis.session_id
+                    analysis.finished_at = dt.datetime.now(dt.UTC)
                 text, note = claude_memory.apply_reply(session, reply.text, question.opportunity_id)
                 session.add(
                     models.ClaudeMessage(
@@ -524,3 +565,66 @@ class Worker:
                 )
             session.commit()
             return True
+
+    def _chat_start(self, session: sa_orm.Session, question: models.ClaudeMessage) -> str:
+        """The first message of a chat-only session: the vacancy, its history, the question."""
+        o = session.get(models.Opportunity, question.opportunity_id)
+        return claude_prompt.chat_start_prompt(
+            cv=self._cv(),
+            profile=profile_stack.current_profile(self.profile_path),
+            title=o.title,
+            company=o.company.name,
+            location=o.location,
+            salary=o.salary,
+            links=[r.url for r in o.source_records if r.url],
+            description=scoring_description.latest_description(o),
+            history=_history(session, o),
+            question=question.text,
+        )
+
+
+def _has_answers(session: sa_orm.Session, analysis: models.ClaudeAnalysis) -> bool:
+    return bool(
+        session.scalar(
+            sa.select(models.ClaudeMessage.id)
+            .where(
+                models.ClaudeMessage.analysis_id == analysis.id,
+                models.ClaudeMessage.role == "assistant",
+            )
+            .limit(1)
+        )
+    )
+
+
+def _history(session: sa_orm.Session, o: models.Opportunity) -> list[str]:
+    """What is stored about the vacancy and its company, as dated lines, oldest first."""
+    lines: list[tuple[dt.datetime, str]] = []
+
+    def add(at: dt.datetime, *parts: str | None) -> None:
+        when = at if at.tzinfo else at.replace(tzinfo=dt.UTC)
+        lines.append((when, " · ".join([when.strftime("%Y-%m-%d"), *(p for p in parts if p)])))
+
+    for e in session.scalars(
+        sa.select(models.CompanyEvent).where(
+            models.CompanyEvent.company_id == o.company_id,
+            sa.or_(
+                models.CompanyEvent.opportunity_id == o.id,
+                models.CompanyEvent.opportunity_id.is_(None),
+            ),
+            models.CompanyEvent.kind.not_in(models.FILL_EVENT_KINDS),
+        )
+    ):
+        add(e.at, e.kind.replace("_", " "), e.comment)
+    for a in session.scalars(
+        sa.select(models.Application).where(models.Application.company_id == o.company_id)
+    ):
+        add(a.applied_at, f"application: {a.status}", a.role, a.notes)
+    for r in session.scalars(
+        sa.select(models.Rejection).where(models.Rejection.company_id == o.company_id)
+    ):
+        add(r.rejected_at, "rejection", r.role)
+    for n in session.scalars(
+        sa.select(models.OpportunityNote).where(models.OpportunityNote.opportunity_id == o.id)
+    ):
+        add(n.created_at, f"note ({n.kind.value.replace('_', ' ')})", n.detail, n.comment)
+    return [text for _, text in sorted(lines, key=lambda x: x[0])]
