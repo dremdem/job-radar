@@ -2,7 +2,8 @@
 
 ``facts`` collects what is stored about the vacancy and its company, ``system_prompt``
 and ``analysis_prompt`` build a deep analysis request with the JSON schema of the
-answer, and ``chat_system_prompt`` / ``quick_prompts`` serve the chat. Only stored data
+answer, and ``chat_system_prompt`` / ``quick_prompts`` serve the chat; ``chat_start_prompt``
+opens a chat about a vacancy that has no analysis. Only stored data
 goes in, so Claude does not have to guess. See docs/claude.md.
 
 Usage:
@@ -208,6 +209,56 @@ def _list(title: str, items: list[str]) -> str:
     return f"{title}:\n" + ("\n".join(f"- {i}" for i in items) if items else "- (none)")
 
 
+def _about_me(cv: str | None, profile: profile_stack.Profile, memory: str = "") -> list[str]:
+    return [
+        "# About me",
+        _list("Facts", facts(profile)),
+        _list("My rules", profile.rules),
+        _list("Technologies I know", profile.known),
+        _list("Technologies I can pick up quickly (not a blocker)", profile.learnable),
+        _list("Blockers if required at a professional level", profile.blockers),
+        # what earlier chats taught (#215)
+        *([memory] if memory else []),
+        "# My CV",
+        cv.strip() if cv else "(no CV given: judge from the lists above)",
+    ]
+
+
+def chat_start_prompt(
+    *,
+    cv: str | None,
+    profile: profile_stack.Profile | None,
+    title: str,
+    company: str,
+    location: str | None,
+    salary: str | None,
+    links: list[str],
+    description: str | None,
+    history: list[str],
+    question: str,
+) -> str:
+    """The first message of a chat about a vacancy that has no analysis (#85).
+
+    It carries everything stored about the vacancy, so later questions can resume the
+    session the way they resume an analysis. The memory goes in the system prompt."""
+    profile = profile or profile_stack.Profile()
+    parts = [
+        *_about_me(cv, profile),
+        "# The vacancy",
+        f"Title: {title}",
+        f"Company: {company}",
+        f"Location: {location or 'unknown'}",
+        f"Salary: {salary or 'unknown'}",
+        *([_list("Links", links)] if links else []),
+        "Description:",
+        description.strip() if description else "(no description saved for this vacancy)",
+        _list("What happened so far (oldest first)", history),
+        "# My question",
+        question.strip(),
+    ]
+    return "\n\n".join(parts)
+
+
 def analysis_prompt(
     *,
     cv: str | None,
@@ -221,16 +272,7 @@ def analysis_prompt(
 ) -> str:
     profile = profile or profile_stack.Profile()
     parts = [
-        "# About me",
-        _list("Facts", facts(profile)),
-        _list("My rules", profile.rules),
-        _list("Technologies I know", profile.known),
-        _list("Technologies I can pick up quickly (not a blocker)", profile.learnable),
-        _list("Blockers if required at a professional level", profile.blockers),
-        # what earlier chats taught (#215)
-        *([memory] if memory else []),
-        "# My CV",
-        cv.strip() if cv else "(no CV given: judge from the lists above)",
+        *_about_me(cv, profile, memory),
         "# The vacancy",
         f"Title: {title}",
         f"Company: {company}",

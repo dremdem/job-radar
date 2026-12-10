@@ -287,9 +287,117 @@ def test_claude_settings(client, session):
     assert client.post("/settings/claude", data={"model": "gpt"}).status_code == 422
 
 
-def test_chat_needs_a_finished_analysis(session):
+def test_chat_needs_a_question(session):
     o = claude_fakes.vacancy(session)
-    assert claude_analysis.ask(session, o.id, "Hi?") is None
+    assert claude_analysis.ask(session, o.id, "  ") is None
+
+
+def test_chat_without_analysis_starts_a_session_seeded_with_the_vacancy(session, tmp_path):
+    # #85: a vacancy added by hand, no description, no analysis, already applied
+    o = claude_fakes.vacancy(session, title="Senior Backend Developer", text=None)
+    o.location, o.salary = "Remote", "5000 USD"
+    session.add_all(
+        [
+            models.CompanyEvent(company_id=o.company_id, opportunity_id=o.id, kind="applied",
+                                at=dt.datetime(2026, 12, 10, tzinfo=dt.UTC),
+                                comment="replied on Telegram"),
+            models.OpportunityNote(opportunity_id=o.id, company_id=o.company_id,
+                                   kind=models.NoteKind.NOTE, comment="recruiter is Anna"),
+        ]
+    )  # fmt: skip
+    session.commit()
+    assert claude_analysis.ask(session, o.id, "Помоги с вопросами рекрутера") is not None
+
+    runner = claude_fakes.FakeRunner(
+        [
+            claude_runner.Reply("Давайте разберём.", None, "chat-1", None),
+            claude_runner.Reply("Вот ответ.", None, "chat-1", None),
+        ]
+    )
+    w = claude_fakes.worker(session, runner, tmp_path)
+    assert w.run_once() is True
+    first = runner.calls[0]
+    # a new session, not a resumed one, with no structured answer
+    assert first["resume"] is None and first["session_id"] and first["schema"] is None
+    assert "Answer in Russian" in first["system"] and "LinkedIn" in first["system"]
+    prompt = first["prompt"]
+    for seen in ("Senior Backend Developer", "Acme", "Remote", "5000 USD", "FastAPI, Django",
+                 "replied on Telegram", "recruiter is Anna", "no description saved"):  # fmt: skip
+        assert seen in prompt, seen
+    assert prompt.rstrip().endswith("Помоги с вопросами рекрутера")
+
+    # the follow-up resumes that session and sends only the question
+    claude_analysis.ask(session, o.id, "А второй вопрос?")
+    assert w.run_once() is True
+    second = runner.calls[1]
+    assert second["resume"] == "chat-1" and second["prompt"] == "А второй вопрос?"
+
+    session.expire_all()
+    texts = [(m.role, m.text) for m in claude_analysis.messages(session, o.id)]
+    assert texts == [
+        ("user", "Помоги с вопросами рекрутера"),
+        ("assistant", "Давайте разберём."),
+        ("user", "А второй вопрос?"),
+        ("assistant", "Вот ответ."),
+    ]
+    # a chat session is not an analysis: none shown, none counted
+    assert claude_analysis.latest(session, o.id) is None
+    assert claude_analysis.status(session).done_today == 0
+
+
+def test_failed_first_chat_question_gets_a_new_session(session, tmp_path):
+    o = claude_fakes.vacancy(session, text=None)
+    claude_analysis.ask(session, o.id, "Q1?")
+    runner = claude_fakes.FakeRunner(
+        [
+            claude_runner.ClaudeError("boom"),
+            claude_runner.Reply("A2", None, None, None),
+            claude_runner.Reply("A3", None, None, None),
+        ]
+    )
+    w = claude_fakes.worker(session, runner, tmp_path)
+    w.run_once()
+    claude_analysis.ask(session, o.id, "Q2?")
+    w.run_once()
+    claude_analysis.ask(session, o.id, "Q3?")
+    w.run_once()
+    failed, retried, follow_up = runner.calls
+    # the session never started, so the next question starts one again, with another id
+    assert retried["resume"] is None and "Q2?" in retried["prompt"]
+    assert retried["session_id"] != failed["session_id"]
+    assert follow_up["resume"] == retried["session_id"]
+
+
+def test_chat_session_does_not_stop_the_auto_analysis(session, tmp_path):
+    o = claude_fakes.vacancy(session)
+    claude_analysis.ask(session, o.id, "Q?")
+    runner = claude_fakes.FakeRunner(
+        [
+            claude_runner.Reply("A", None, "chat-1", None),
+            claude_runner.Reply("{}", dict(claude_fakes.RESULT), "sess-2", None),
+            claude_runner.Reply("B", None, "sess-2", None),
+        ]
+    )
+    w = claude_fakes.worker(session, runner, tmp_path)
+    assert w.run_once() is True
+    # the description is in the chat's first message too
+    assert "Professional TensorFlow" in runner.calls[0]["prompt"]
+    assert w.run_once() is True
+    assert runner.calls[1]["schema"] is not None
+    session.expire_all()
+    assert claude_analysis.latest(session, o.id).state == "done"
+    # later questions continue the newer session, the analysis
+    claude_analysis.ask(session, o.id, "Q2?")
+    w.run_once()
+    assert runner.calls[2]["resume"] == "sess-2"
+
+
+def test_vacancy_page_offers_the_chat_without_analysis(client, session):
+    o = claude_fakes.vacancy(session, text=None)
+    page = client.get(f"/opportunities/{o.id}").text
+    assert "Ask Claude" in page and "Cover letter (EN)" in page
+    asked = client.post(f"/opportunities/{o.id}/chat", data={"text": "Что ответить?"}).text
+    assert "thinking…" in asked and "every 3s" in asked
 
 
 def test_chat_continues_the_analysis_session_and_goes_first(session, tmp_path):
@@ -337,7 +445,8 @@ def test_vacancy_page_and_chat(client, session):
     o = claude_fakes.vacancy(session)
     page = client.get(f"/opportunities/{o.id}").text
     assert "Senior Python Engineer" in page and "Professional TensorFlow" in page
-    assert "Analyze with Claude" in page and "Ask Claude" not in page
+    # the chat is there before any analysis (#85)
+    assert "Analyze with Claude" in page and "Ask Claude" in page
     # page link in the queue
     assert f'href="/opportunities/{o.id}"' in client.get("/").text
 

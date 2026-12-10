@@ -50,7 +50,7 @@ def opportunity_ask(
 ) -> fastapi_responses.HTMLResponse:
     web_context.get_opportunity(session, opportunity_id)
     if claude_analysis.ask(session, opportunity_id, text) is None:
-        raise fastapi.HTTPException(status_code=422, detail="Empty question or no analysis yet")
+        raise fastapi.HTTPException(status_code=422, detail="Empty question")
     request.app.state.claude_worker.wake()
     context = web_context.claude_context(session, opportunity_id)
     return web_templating.templates.TemplateResponse(request, "_claude_section.html", context)
