@@ -9,7 +9,7 @@
       <div class="detail-meta" title="{{ o.company.name }}{% if o.location %} · {{ o.location }}{% endif %}{% if o.salary %} · {{ o.salary }}{% endif %}">{{ o.company.name }}{% if o.location %} · {{ o.location }}{% endif %}{% if o.salary %} · {{ o.salary }}{% endif %} · <b>{{ o.state.value }}</b></div>
       {% if links or panel %}
       <div class="detail-links">{# big targets, not inline text links (#164) #}
-        {% for r in links %}<a class="btn btn-sm btn-outline-info link-btn"{% if loop.first %} data-open-key="o"{% endif %} href="{{ r.url }}" target="_blank" rel="noopener noreferrer">Open on {{ r.url.split("/")[2] | replace("www.", "") }} ↗{% if loop.first and panel %} <kbd>O</kbd>{% endif %}</a>{% endfor %}
+        {% for r in links %}<a class="btn btn-sm btn-outline-info link-btn"{% if loop.first %} data-open-key="o"{% endif %} href="{{ r.url }}" target="_blank" rel="noopener noreferrer">Open on {{ r.url.split("/")[2] | replace("www.", "") }} ↗{% if loop.first %} <kbd>O</kbd>{% endif %}</a>{% endfor %}
         {% if panel %}<a class="btn btn-sm btn-outline-secondary link-btn" href="/opportunities/{{ o.id }}">Full page → <kbd>↵</kbd></a>{% endif %}
       </div>
       {% endif %}
@@ -49,6 +49,16 @@
     {% endif %}
   </div>
 
+  {# Bookmarks to the blocks below; Write to Claude lands at the end of the chat, cursor in the box (#87). #}
+  {% set has_why = extra_reasons or o.score_reasons or rejected_at %}
+  <nav class="detail-nav" aria-label="Sections">
+    {% if has_why %}<a href="#sec-why">Why</a>{% endif %}
+    <a href="#sec-claude">Claude</a>
+    <a href="#sec-description">Description <kbd>D</kbd></a>
+    <a href="#sec-history">History <kbd>H</kbd></a>
+    <a href="#chat-box" class="nav-write">✎ Write to Claude <kbd>C</kbd></a>
+  </nav>
+
   <div class="stat-grid">
     <div class="stat"><div class="stat-label">Score</div><div class="stat-value score-{{ 'hi' if eff_score is not none and eff_score >= 8 else ('mid' if eff_score is not none and eff_score >= 6 else 'lo') }}">{{ "%.1f"|format(eff_score) if eff_score is not none else "—" }}</div></div>
     <div class="stat"><div class="stat-label">Claude</div><div class="stat-value line-{{ verdict.verdict if verdict else 'muted' }}">{{ verdict.verdict ~ " · " ~ verdict.match ~ "%" if verdict else ("analyzing…" if claude and claude.state in ("queued", "running") else "not analyzed") }}</div></div>
@@ -58,8 +68,8 @@
   {% if panel %}{% with target = "#detail", page_from = "panel", swap = "innerHTML" %}{% include "_ignore_bar.html" %}{% endwith %}
   {% else %}{% with target = "#page-state", page_from = "page" %}<div class="page-ignore">{% include "_ignore_bar.html" %}</div>{% endwith %}{% endif %}
 
-  {% if extra_reasons or o.score_reasons or rejected_at %}
-  <section class="panel-card">
+  {% if has_why %}
+  <section class="panel-card" id="sec-why">
     <div class="card-label">Why {{ "%.1f"|format(eff_score) if eff_score is not none else "this score" }}</div>
     <ul class="reasons">
       {% for r in extra_reasons %}<li class="{{ 'pos' if r.sign == '+' else 'neg' }}">{{ '+' if r.sign == '+' else '−' }} {{ r.text }}</li>{% endfor %}
@@ -70,15 +80,15 @@
   </section>
   {% endif %}
 
-  <div class="panel-card">{% include "_claude_section.html" %}</div>
+  {% include "_claude_section.html" %}
 
-  <section class="panel-card">
+  <section class="panel-card" id="sec-description">
     <div class="card-label">Description</div>
     {% if description %}<div class="desc-text">{{ description | highlight_python }}</div>
     {% else %}<p class="muted mb-0">No description saved. Open the vacancy and click the → Job Radar bookmarklet.</p>{% endif %}
   </section>
 
-  <section class="panel-card">
+  <section class="panel-card" id="sec-history">
     <div class="card-label">Company history</div>
     {% if others %}{# the same role in other cities, etc. (#209) #}
     <p class="small mb-1"><b>Other vacancies here</b></p>
