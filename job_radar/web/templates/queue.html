@@ -194,7 +194,7 @@
         if (item) item.classList.add("selected");
       }
     });
-    // Keyboard: J/K move, I/X/A decide, Enter opens the page, / searches.
+    // Keyboard: J/K move, I/X/A decide, Enter opens the page, / searches; O, C, D, H are in base.html.
     document.addEventListener("keydown", function (event) {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.querySelector("dialog[open]")) return;  // keys belong to the open dialog
@@ -216,9 +216,6 @@
       } else if (key === "i" || key === "x" || key === "a") {
         var button = document.querySelector('#detail [data-state-key="' + key + '"]:not([disabled])');
         if (button) { event.preventDefault(); if (window.htmx) htmx.process(button); button.click(); }  // a fresh panel may not be processed yet
-      } else if (key === "o") {
-        var link = document.querySelector('#detail [data-open-key="o"]');
-        if (link) { event.preventDefault(); window.open(link.href, "_blank", "noopener"); }
       } else if (key === "enter" && current) {
         location.href = current.getAttribute("href");
       } else if (key === "[") {

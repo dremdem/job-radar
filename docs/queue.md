@@ -36,12 +36,14 @@ Pick a vacancy in the list, read the panel, decide. After **interested**, **igno
 | `J` / `K` | Next / previous vacancy |
 | `I` / `X` / `A` | Interested / ignore / applied |
 | `O` | Open the posting on its site (LinkedIn, hh.ru, …) in a new tab |
+| `C` | Go to the end of the Claude chat, cursor in the message box |
+| `D` / `H` | Go to the description / the company history |
 | `Enter` | Open the vacancy page |
 | `/` | Search |
 | `[` | Hide / show the vacancy list |
 | `Z` | Undo your last decision (works on every page) |
 
-Keys are ignored while you type in a field.
+Keys are ignored while you type in a field; `Esc` leaves the field. `O`, `C`, `D` and `H` work on the vacancy page too.
 
 **Hide the list.** The button with the sidebar icon at the left of the toolbar (or `[`) hides the vacancy list, and the panel takes the whole width. Press it again to bring the list back. The browser remembers the choice, so the queue opens the way you left it. With the list hidden, `J` / `K` and the other keys work as before: the panel moves through the same list. On a phone the list is the page, so there is no button.
 
@@ -56,6 +58,8 @@ A stray `A` moves a vacancy to Applied and out of the tab. **Z** (or **Z undo** 
 Every decision is logged (`interested`, `ignore`, `applied`, from the panel, the row or the vacancy page, and an ignore with a reason), so pressing **Z** again offers the decision before it. Undo refuses, saying why, when the vacancy changed after the decision (a later Sync, a merge), so it never overwrites something newer. Notes, events and the **rejected** mark are not decisions: they have their own delete and toggle.
 
 **Links.** Under the title the panel has a row of big buttons: **Open on linkedin.com ↗** (one per site the vacancy came from, in a new tab) and **Full page →**.
+
+**Sections.** The card (panel and vacancy page) is split into blocks: **Why** this score, the **Claude** analysis, the **Chat with Claude**, the **Description** and the **Company history**. A bar of bookmarks above them stays at the top while you scroll; a click goes to that block. **✎ Write to Claude** (or `C`) skips the analysis and the earlier answers: it scrolls to the end of the chat, with the last messages right above the box, and puts the cursor in the box, so you can type at once (#87).
 
 ## Filters
 

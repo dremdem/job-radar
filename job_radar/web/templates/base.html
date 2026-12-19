@@ -75,6 +75,14 @@
     .stat-value { font-family: "IBM Plex Mono", monospace; font-size: 20px; }
     .stat-value.stat-text { font-family: inherit; font-size: 15px; font-weight: 600; }
     .panel-card h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .claude-blocks { display: flex; flex-direction: column; gap: 16px; }
+    .detail-nav { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; margin: 0 -6px; background: #0D1117; border-bottom: 1px solid var(--line); }
+    /* in the queue panel stick to the very edge, over the panel's 24px padding */
+    .inbox-detail .detail-nav { top: -24px; }
+    .detail-nav a { padding: 4px 10px; border-radius: 6px; font-size: 13px; color: #A9B0BC; text-decoration: none; }
+    .detail-nav a:hover { background: #161B22; color: inherit; }
+    .detail-nav .nav-write { margin-left: auto; color: #7DB7FF; border: 1px solid #2B4A73; }
+    .detail [id^="sec-"], .detail #chat { scroll-margin-top: 52px; }
     .desc-text { white-space: pre-wrap; font-size: 14px; line-height: 1.6; max-height: 60vh; overflow-y: auto; }
     .desc-text mark { background: rgba(255, 200, 0, .3); color: inherit; padding: 0 2px; border-radius: 3px; }
     @media (max-width: 991px) {
@@ -379,6 +387,48 @@
     if (form.requestSubmit) form.requestSubmit();  // checks "required", then htmx sends it
     else form.querySelector("[type=submit]").click();
   });
+  // The vacancy card's bookmarks and keys (#87): O opens the posting, C goes to the end of the
+  // Claude chat with the cursor in the box, D to the description, H to the company history.
+  (function () {
+    var KEYS = {c: "chat-box", d: "sec-description", h: "sec-history"};
+    function jump(id) {
+      var el = document.getElementById(id);
+      if (!el) return false;
+      if (id === "chat-box") {
+        // the box at the bottom, the last messages right above it
+        el.scrollIntoView({block: "end", behavior: "instant"});
+        var box = el.querySelector("textarea[name=text]");
+        if (box) box.focus({preventScroll: true});
+      } else {
+        el.scrollIntoView({block: "start", behavior: "instant"});
+      }
+      return true;
+    }
+    document.addEventListener("click", function (event) {
+      var link = event.target.closest && event.target.closest(".detail-nav a[href^='#']");
+      if (link && jump(link.getAttribute("href").slice(1))) event.preventDefault();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      var tag = (event.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || event.target.isContentEditable) {
+        // Esc leaves the box, so the keys work again
+        if (event.key === "Escape" && document.querySelector(".detail")) event.target.blur();
+        return;
+      }
+      var key = event.key.toLowerCase();
+      if (key === "o") {
+        var link = document.querySelector('.detail [data-open-key="o"]');
+        if (link) { event.preventDefault(); window.open(link.href, "_blank", "noopener"); }
+      } else if (KEYS[key] && document.querySelector(".detail") && jump(KEYS[key])) {
+        // the key is not typed into the box it focused
+        event.preventDefault();
+      }
+    });
+    // "Chat with Claude →" in a row opens the page at the box.
+    if (location.hash === "#chat-box") window.addEventListener("load", function () { jump("chat-box"); });
+  })();
   // Keep typing in the Claude chat after its section is redrawn (#188).
   (function () {
     var hadFocus = false;
