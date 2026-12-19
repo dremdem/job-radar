@@ -211,6 +211,8 @@ def claude_context(session: sa_orm.Session, opportunity_id: int) -> dict:
         "claude": current,
         "messages": claude_analysis.messages(session, opportunity_id),
         "quick_prompts": claude_prompt.quick_prompts(_profile(session)),
+        # the browser notifies when a waiting chat gets its answer (#89)
+        "chat_pending": chat_pending,
         "polling": chat_pending
         or (current is not None and current.state in claude_analysis.PENDING),
     }

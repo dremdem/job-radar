@@ -894,8 +894,9 @@ def test_status_says_when_the_pause_ends(client, session):
 
 
 def test_no_browser_notifications(client):
-    # #217
-    assert "Notification" not in client.get("/").text
+    # #217: none for finished analyses. The only one is a chat answer's (#89), checked in a
+    # browser in tests/web/test_chat_notify.py.
+    assert client.get("/").text.count("new Notification(") == 1
 
 
 def test_finished_skip_auto_ignores_when_the_reason_is_chosen(session, tmp_path):

@@ -1,4 +1,4 @@
-<section id="claude-section"{% if polling %} hx-get="/opportunities/{{ opportunity_id }}/claude" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %} class="claude-blocks">
+<section id="claude-section"{% if polling %} hx-get="/opportunities/{{ opportunity_id }}/claude" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %} class="claude-blocks" data-opportunity="{{ opportunity_id }}" data-chat-pending="{{ 1 if chat_pending else 0 }}">
   <div class="panel-card" id="sec-claude">
   <h3>Claude</h3>
   {% if claude %}{% set open_result = true %}{% include "_claude.html" %}{% endif %}
@@ -12,7 +12,7 @@
   <h3 id="chat">Chat with Claude</h3>
   <div class="chat">
     {% for m in messages %}
-    <div class="msg msg-{{ m.role }}">
+    <div class="msg msg-{{ m.role }}" data-state="{{ m.state }}">
       <div class="small muted">{{ "You" if m.role == "user" else "Claude" }} · {{ (m.created_at | local("%Y-%m-%d %H:%M")) }}{% if m.state in ("queued", "running") %} · <b>thinking…</b>{% elif m.state == "failed" %} · <span class="neg">failed: {{ m.error }}</span>{% endif %}</div>
       <div class="msg-text">{{ m.text | chat_markup }}</div>
       {% if m.memory_note %}<div class="small muted">📝 Memory: {{ m.memory_note }} · <a href="/memory">see</a></div>{% endif %}
