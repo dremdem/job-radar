@@ -404,6 +404,7 @@
       }
       return true;
     }
+    window.jrJump = jump;
     document.addEventListener("click", function (event) {
       var link = event.target.closest && event.target.closest(".detail-nav a[href^='#']");
       if (link && jump(link.getAttribute("href").slice(1))) event.preventDefault();
@@ -428,6 +429,65 @@
     });
     // "Chat with Claude →" in a row opens the page at the box.
     if (location.hash === "#chat-box") window.addEventListener("load", function () { jump("chat-box"); });
+  })();
+  // When Claude answers in the vacancy chat (#89): a waiting chat turns answered on a poll.
+  // In front, go to the end of the chat with the cursor in the box (like C); in the
+  // background, also a desktop notification whose click does the same. Without notification
+  // permission (or on plain http off localhost) the tab title gets a ✓ instead.
+  (function () {
+    var last = null, titleMark = "✓ ";
+    // the browser itself refuses it on plain http off localhost: permission is "denied" there
+    function supported() { return "Notification" in window; }
+    function state() {
+      var section = document.getElementById("claude-section");
+      if (!section || !section.dataset.opportunity) return null;
+      return {id: section.dataset.opportunity, pending: section.dataset.chatPending === "1", section: section};
+    }
+    function busyElsewhere(section) {
+      var el = document.activeElement, tag = (el && el.tagName || "").toLowerCase();
+      if (!(tag === "input" || tag === "textarea" || tag === "select" || (el && el.isContentEditable))) return false;
+      return !section.contains(el);
+    }
+    function answered(now) {
+      var msgs = now.section.querySelectorAll(".chat .msg");
+      var msg = msgs[msgs.length - 1];
+      if (!msg || !msg.classList.contains("msg-assistant")) return;
+      var failed = msg.dataset.state === "failed";
+      var head = document.querySelector('.detail[data-opportunity="' + now.id + '"] .detail-title');
+      var vacancy = head ? head.textContent.trim() : "";
+      var text = (msg.querySelector(".msg-text") || msg).textContent.trim().replace(/\s+/g, " ");
+      var body = (vacancy ? vacancy + ": " : "") + (failed ? "the answer failed" : text.slice(0, 160));
+      var background = document.hidden || !document.hasFocus();
+      if (!background) {
+        if (!busyElsewhere(now.section) && window.jrJump) window.jrJump("chat-box");
+        return;
+      }
+      if (supported() && Notification.permission === "granted") {
+        var n = new Notification(failed ? "Claude: the answer failed" : "Claude answered",
+                                 {body: body, tag: "jr-chat-" + now.id});
+        n.onclick = function () {
+          window.focus();
+          if (window.jrJump) window.jrJump("chat-box");
+          n.close();
+        };
+      }
+      if (document.title.indexOf(titleMark) !== 0) document.title = titleMark + document.title;
+    }
+    function check() {
+      var now = state();
+      if (now && last && now.id === last.id && last.pending && !now.pending) answered(now);
+      last = now && {id: now.id, pending: now.pending};
+    }
+    check();
+    document.body.addEventListener("htmx:afterSettle", check);
+    window.addEventListener("focus", function () {
+      if (document.title.indexOf(titleMark) === 0) document.title = document.title.slice(titleMark.length);
+    });
+    // Ask once, when a question is sent: a browser asks only after a user action.
+    document.addEventListener("submit", function (event) {
+      if (event.target.id !== "chat-box" || !supported()) return;
+      if (Notification.permission === "default") Notification.requestPermission();
+    }, true);
   })();
   // Keep typing in the Claude chat after its section is redrawn (#188).
   (function () {

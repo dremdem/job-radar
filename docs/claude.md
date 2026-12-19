@@ -106,3 +106,9 @@ Every vacancy has its own page, `/opportunities/<id>`: the **page →** link nex
   The prompts live in `job_radar/ai/claude/prompt.py` (`QUICK_PROMPTS`).
 
 Sending a message keeps the panel or the page where it is and the cursor in the text box: the redraws of the chat do not scroll.
+
+**When the answer comes** (#89). The chat checks every 3 s while a question waits. When Claude's answer (or a failure) arrives:
+- the page is in front: it goes to the end of the chat with the cursor in the box, like `C`; not when the cursor is in another field, such as a note;
+- the page is in the background (another tab or window): a desktop notification "Claude answered" with the vacancy title and the start of the answer ("Claude: the answer failed" for a failure); a click on it brings the tab forward at the end of the chat, cursor in the box. The tab title also gets a ✓ until the window is focused.
+
+The browser asks for permission to notify the first time you send a question, never on page load. Notifications need a secure origin: `http://localhost` / `127.0.0.1` works, plain http on a LAN address does not (the browser refuses), and then only the ✓ in the title remains. Nothing leaves the browser: the notification is local, and only for the page that is open.
