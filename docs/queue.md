@@ -41,7 +41,7 @@ Pick a vacancy in the list, read the panel, decide. After **interested**, **igno
 | `Enter` | Open the vacancy page |
 | `/` | Search |
 | `[` | Hide / show the vacancy list |
-| `Z` | Undo your last decision (works on every page) |
+| `U` (or `Z`) | Undo your last decision, after asking (works on every page) |
 
 Keys are ignored while you type in a field; `Esc` leaves the field. `O`, `C`, `D` and `H` work on the vacancy page too.
 
@@ -49,13 +49,17 @@ Keys are ignored while you type in a field; `Esc` leaves the field. `O`, `C`, `D
 
 ### Undo
 
-A stray `A` moves a vacancy to Applied and out of the tab. **Z** (or **Z undo** above the list) asks first:
+A stray `A` moves a vacancy to Applied and out of the tab. **U** (or **Z**, or **U undo** above the list) asks first:
 
 > Last action: **applied · Backend Engineer — Acme**. Undo?
 
 **Yes** (`Y`, `Enter`) puts the vacancy back as it was: its state, when it changed and the auto-ignore reason, if a rule had set one. An ignore with a reason also loses that reason. The page reloads with the vacancy selected. **No** (`N`, `Esc`) closes the question.
 
-Every decision is logged (`interested`, `ignore`, `applied`, from the panel, the row or the vacancy page, and an ignore with a reason), so pressing **Z** again offers the decision before it. Undo refuses, saying why, when the vacancy changed after the decision (a later Sync, a merge), so it never overwrites something newer. Notes, events and the **rejected** mark are not decisions: they have their own delete and toggle.
+Every decision is logged (`interested`, `ignore`, `applied`, from the panel, the row or the vacancy page, and an ignore with a reason), so pressing **U** again offers the decision before it. Undo refuses, saying why, when the vacancy changed after the decision (a later Sync, a merge), so it never overwrites something newer. Notes, events and the **rejected** mark are not decisions: they have their own delete and toggle.
+
+### Log
+
+**Log** in the top bar (`/log`) lists what you did recently, newest first: decisions (interested, ignore, applied, an ignore with its reason), applications and rejections, notes and the events you added, your messages in a vacancy's Claude chat. Each line says when, what and which vacancy; the vacancy links to its page. A decision you took back with **U** stays in the list, struck out and marked *undone*. The chips above the list narrow it to **Decisions**, **Applications**, **Notes & events** or **Chat**. Decisions made before they were logged show the vacancy's current state and when it was set. The undo question links to the log, so when the last decision is not the one you meant, open the vacancy from there and change it by hand (#92).
 
 **Links.** Under the title the panel has a row of big buttons: **Open on linkedin.com ↗** (one per site the vacancy came from, in a new tab) and **Full page →**.
 

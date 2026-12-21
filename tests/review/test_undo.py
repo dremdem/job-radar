@@ -127,4 +127,4 @@ def test_undo_route_conflict_is_409(client, session):
 def test_queue_page_has_the_z_dialog(client, session):
     vacancy(session)
     page = client.get("/").text
-    assert 'id="undo-dialog"' in page and "Z undo" in page
+    assert 'id="undo-dialog"' in page and "U undo" in page

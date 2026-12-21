@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Log · Job Radar{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Log</h1>
+    <p class="page-sub">What you did recently, newest first (the last {{ limit }}). Click a vacancy to open it. <button type="button" class="link" onclick="window.jrUndo()" title="Undo your last decision">U undo</button> takes back the last decision after asking.</p>
+  </div>
+</div>
+<nav class="desc-switch mb-2" aria-label="Kind">{# narrow the log by kind (#92) #}
+  {% for value, label in [("", "All")] + groups.items() | list %}
+  <a href="/log{% if value %}?kind={{ value }}{% endif %}"{% if kind == value %} class="active" aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% if entries %}
+<div class="table-wrap"><table class="table data-table align-top">
+  <thead><tr><th>When</th><th>What</th><th>Vacancy</th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+    <tr{% if e.undone %} class="muted"{% endif %}>
+      <td class="text-nowrap">{{ e.at | local("%d.%m %H:%M") }}</td>
+      <td>{% if e.undone %}<s>{{ e.what }}</s> <span class="muted">· undone</span>{% else %}<span>{{ e.what }}</span>{% endif %}{% if e.detail %} <span class="muted">· {{ e.detail }}</span>{% endif %}</td>
+      <td>{% if e.opportunity %}<a href="/opportunities/{{ e.opportunity.id }}">{{ e.opportunity.title }}</a> <span class="muted">· {{ e.company }}</span>{% else %}{{ e.company }} <span class="muted">· company</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="muted">Nothing here yet.</p>
+{% endif %}
+{% endblock %}
