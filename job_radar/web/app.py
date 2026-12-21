@@ -31,6 +31,7 @@ import job_radar.web.routes.applications as routes_applications
 import job_radar.web.routes.capture as routes_capture
 import job_radar.web.routes.claude as routes_claude
 import job_radar.web.routes.jobs as routes_jobs
+import job_radar.web.routes.log as routes_log
 import job_radar.web.routes.queue as routes_queue
 import job_radar.web.routes.settings as routes_settings
 import job_radar.web.templating as web_templating
@@ -125,4 +126,5 @@ def create_app(
     app.include_router(routes_jobs.router)
     app.include_router(routes_capture.router)
     app.include_router(routes_applications.router)
+    app.include_router(routes_log.router)
     return app
