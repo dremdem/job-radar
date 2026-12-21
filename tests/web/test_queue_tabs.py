@@ -402,3 +402,42 @@ def test_sort_by_claude_match(client, session):
     assert [text.index(t) for t in order] == sorted(text.index(t) for t in order)
     assert ">Claude %<" in text
     assert 'class="col-filter" name="sort" value="claude"' in text
+
+
+def test_applied_tab_sorts_by_claude_match_by_default(client, session):
+    # Applied opens by Claude's match %, other tabs by score (#91).
+    def applied(title: str, score: float, match: int | None):
+        o = add(session, title)
+        o.state = models.OpportunityState.APPLIED
+        o.score = score
+        if match is not None:
+            session.add(
+                models.ClaudeAnalysis(
+                    opportunity=o,
+                    model="m",
+                    prompt_version="v",
+                    state="done",
+                    result={"verdict": "maybe", "match": match},
+                )
+            )
+        return o
+
+    applied("Top score role", 9.5, 20)
+    applied("High match role", 4.0, 90)
+    applied("Unanalysed role", 8.0, None)
+    session.commit()
+    text = client.get("/?tab=applied").text
+    order = ["High match role", "Top score role", "Unanalysed role"]
+    assert [text.index(t) for t in order] == sorted(text.index(t) for t in order)
+    # Claude % is marked as the active sort, and its link keeps the URL clean.
+    assert '<a href="/?tab=applied" class="active" aria-current="true">Claude %</a>' in text
+    # Score is still one click away, and stays explicit on Applied.
+    assert 'href="/?tab=applied&amp;sort=score"' in text
+    text = client.get("/?tab=applied&sort=score").text
+    order = ["Top score role", "Unanalysed role", "High match role"]
+    assert [text.index(t) for t in order] == sorted(text.index(t) for t in order)
+    assert 'class="col-filter" name="sort" value="score"' in text
+    # Another tab keeps the score order and does not inherit Applied's default.
+    text = client.get("/?tab=review").text
+    assert '<a href="/?tab=review" class="active" aria-current="true">Score</a>' in text
+    assert 'href="/?tab=applied"' in text

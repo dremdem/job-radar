@@ -52,6 +52,10 @@ TABS: dict[str, tuple[str, list[models.OpportunityState] | None]] = {
     "all": ("All", None),
 }
 DEFAULT_TAB = "review"
+# The sort switch: key -> label (#199, #207).
+SORTS = {"score": "Score", "claude": "Claude %", "recent": "Last action"}
+# A tab's own default sort; the rest open by score. Applied by Claude's match % (#91).
+TAB_SORTS = {"applied": "claude"}
 PER_PAGE = (25, 50, 100, 200)
 DEFAULT_PER_PAGE = 50
 
@@ -69,7 +73,7 @@ class Filters:
     desc: str = ""
     # vacancies per page, one of PER_PAGE; "" = the default (#180)
     per: str = ""
-    # "" = score, "claude" = Claude match % (#207), "recent" = last action (#199)
+    # a key of SORTS; "" = the tab's default (TAB_SORTS, else score)
     sort: str = ""
 
     def matches(
@@ -101,6 +105,15 @@ class Filters:
 
     def with_sort(self, sort: str) -> "Filters":
         return dataclasses.replace(self, sort=sort)
+
+    def sort_for(self, tab: str) -> str:
+        """The sort in effect on ``tab``: the chosen one, else the tab's default (#91)."""
+        return self.sort if self.sort in SORTS else TAB_SORTS.get(tab, "score")
+
+    def sort_href(self, tab: str, sort: str) -> str:
+        """The link of a sort switch: the tab's default needs no ``sort`` in the URL, so it
+        does not follow you to the other tabs."""
+        return self.with_sort("" if sort == TAB_SORTS.get(tab, "score") else sort).href(tab)
 
     def with_per(self, per: int) -> "Filters":
         return dataclasses.replace(self, per="" if per == DEFAULT_PER_PAGE else str(per))
@@ -390,8 +403,9 @@ def queue_context(
         | {"eff_score": _score(session, o, rejected.get(o.company_id))[0]}
         for o in opportunities
     ]
+    sort = filters.sort_for(tab)
     # your last action first (#199)
-    if filters.sort == "recent":
+    if sort == "recent":
         actions = last_actions(session)
         for k in keyed:
             k["last_action"] = actions.get(k["o"].id)
@@ -403,7 +417,7 @@ def queue_context(
             ),
             reverse=True,
         )
-    elif filters.sort == "claude":
+    elif sort == "claude":
         # Claude's match % first, unanalysed at the bottom (#207)
         matches = claude_analysis.latest_matches(session)
         # equal % keep the score order
@@ -436,6 +450,7 @@ def queue_context(
         "pager": pager,
         "rows": rows,
         "has_any": context["total"] > 0,
+        "sorts": SORTS,
         "states": manual_states(),
         "claude_status": claude_analysis.status(session),
         "added": None,
