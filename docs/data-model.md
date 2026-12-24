@@ -43,6 +43,7 @@ One vacancy, independent of where it was seen.
 | `location`, `salary` | As shown by the source, free text |
 | `easy_apply` | Nullable bool: LinkedIn Easy Apply; unknown (null) for public search |
 | `cv_variant` | The CV you chose for this vacancy, by the name of the variant; null: the suggested one ([cv.md](cv.md#the-cv-of-a-vacancy)) |
+| `cv_sent`, `cv_sent_version` | The CV that went out with the application: the variant in effect when you marked the vacancy applied and the version of its file; null: unknown; the version is null after a correction by hand ([cv.md](cv.md#what-went-out-with-an-application)) |
 | `created_at`, `updated_at` | UTC |
 
 ## SourceRecord

@@ -18,6 +18,7 @@ import sqlalchemy.orm as sa_orm
 import job_radar.dedup as dedup
 import job_radar.history.rejections as history_rejections
 import job_radar.models as models
+import job_radar.review.cv as review_cv
 import job_radar.review.notes as review_notes
 import job_radar.scoring.rules as scoring_rules
 import job_radar.sources.hh.notifications as hh_notifications
@@ -38,6 +39,10 @@ MANUAL_STATES = (
     models.OpportunityState.INTERESTED,
     models.OpportunityState.APPLIED,
 )
+
+# An applied event this fresh records the version of the CV too; an older one only its
+# name, because the file may have changed since.
+RECENT = dt.timedelta(days=1)
 
 _LINKEDIN = re.compile(r"linkedin\.com/(?:comm/)?jobs/view/(?:[^/?#]*-)?(\d+)")
 _HH = re.compile(r"hh\.ru/vacancy/(\d+)")
@@ -73,6 +78,10 @@ def add_event(
                 notes=comment,
             )
         )
+        if opportunity.state is not models.OpportunityState.APPLIED:
+            # which CV went out with it (docs/cv.md#what-went-out-with-an-application)
+            recent = dt.datetime.now(dt.UTC) - at <= RECENT
+            review_cv.record_sent(session, opportunity, version=recent)
         opportunity.state = models.OpportunityState.APPLIED
         opportunity.state_changed_at = at
         opportunity.auto_ignore_reason = None

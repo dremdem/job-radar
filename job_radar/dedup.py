@@ -113,6 +113,11 @@ def merge_opportunities(
 
     for record in list(dup.source_records):
         record.opportunity = keep
+    # the CV chosen for the vacancy and the one that went out with the application
+    if keep.cv_variant is None:
+        keep.cv_variant = dup.cv_variant
+    if keep.cv_sent is None:
+        keep.cv_sent, keep.cv_sent_version = dup.cv_sent, dup.cv_sent_version
     session.flush()
     for model in (
         models.Rejection,

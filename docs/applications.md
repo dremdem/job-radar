@@ -95,7 +95,7 @@ What deleting does, by kind:
 | other mail (interview, recruiter outreach, …) | hidden |
 
 Mail is never deleted, in Gmail or in the database: it gets `hidden_at`, and the next sync does not make it an application or a rejection again. The vacancy's own state does not change; set it with the state buttons.
-- **Other vacancies here**: the company's other vacancies you acted on in Job Radar (applied, interested, ignore) with the date and a link, so the same role posted in several cities is not taken for a new one. A vacancy you marked **applied** counts for the **already applied** badge too, not only an application found in the mail; the list item then says "applied here DD.MM".
+- **Other vacancies here**: the company's other vacancies you acted on in Job Radar (applied, interested, ignore) with the date and a link, so the same role posted in several cities is not taken for a new one. A vacancy you marked **applied** counts for the **already applied** badge too, not only an application found in the mail; the list item then says "applied here DD.MM". With several CVs an applied one also says which CV went out with it, and so does an *applied* line of the history that belongs to a vacancy ([cv.md](cv.md#what-went-out-with-an-application)).
 
 ## Commands
 

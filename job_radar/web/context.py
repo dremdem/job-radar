@@ -223,6 +223,46 @@ def company_rows(
     return web_templating.templates.TemplateResponse(request, "_row_and_tabs.html", context)
 
 
+def _cv_files(session: sa_orm.Session) -> review_cv.Files:
+    """The CVs and their marks, read once per request."""
+    known = session.info.get("cv_files")
+    if known is None:
+        known = session.info["cv_files"] = review_cv.files(session)
+    return known
+
+
+def cv_sent_context(session: sa_orm.Session, opportunity: models.Opportunity) -> dict | None:
+    """The CV that went out with the application to a vacancy, as its card draws it
+    (docs/cv.md#what-went-out-with-an-application): the recorded name and version, and
+    the names to correct it with. ``None`` for a vacancy that is not applied, and with
+    fewer than two CVs when nothing is recorded."""
+    if opportunity.state is not models.OpportunityState.APPLIED:
+        return None
+    names = [variant.name for variant in _cv_files(session).variants]
+    lost = bool(opportunity.cv_sent) and opportunity.cv_sent not in names
+    # with one CV there is nothing to tell apart, unless another one is on record
+    if len(names) < 2 and not lost:
+        return None
+    return {
+        "name": opportunity.cv_sent,
+        "version": opportunity.cv_sent_version,
+        "names": names,
+        # a recorded name whose file is gone is still what was sent
+        "lost": lost,
+    }
+
+
+def page_state_context(session: sa_orm.Session, opportunity: models.Opportunity) -> dict:
+    """The state buttons of the vacancy page after a change, and the CV sent redrawn
+    with them out of band: it comes and goes with Applied."""
+    return {
+        "o": opportunity,
+        "states": manual_states(),
+        "cv_sent": cv_sent_context(session, opportunity),
+        "cv_sent_oob": True,
+    }
+
+
 def vacancy_cv_context(
     session: sa_orm.Session,
     opportunity: models.Opportunity,
@@ -233,11 +273,7 @@ def vacancy_cv_context(
     latest finished analysis read another variant, its name (``made_with``). ``None``
     with fewer than two CVs: there is nothing to choose."""
     # read once per request: a queue page asks for every vacancy it lists
-    known = session.info.get("cv_files")
-    if known is None:
-        settings = session.info.get("settings")
-        paths = profile_variants.Paths.of(settings) if settings is not None else None
-        known = session.info["cv_files"] = review_cv.files(session, paths)
+    known = _cv_files(session)
     choice = review_cv.of(session, opportunity, known=known)
     if len(choice.names) < 2 or choice.variant is None or choice.suggested is None:
         return None
@@ -462,6 +498,9 @@ def row_context(
         "description": description or "",
         "claude": latest,
         "cv": vacancy_cv_context(session, opportunity, latest),
+        "cv_sent": cv_sent_context(session, opportunity),
+        # the history names the CV of an application only when there are several
+        "cv_several": len(_cv_files(session).variants) > 1,
         "chat_count": len(claude_analysis.messages(session, opportunity.id)),
         "suggestions": review_suggestions.suggest(
             opportunity,

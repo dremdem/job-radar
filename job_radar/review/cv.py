@@ -7,7 +7,10 @@ what the user chose on the card (``Opportunity.cv_variant``, set by ``choose``) 
 returns a ``Choice``: the variant **in effect**, the suggestion and why. Claude's
 analysis reads the variant in effect and stores its name and version on the run;
 ``made_with`` says which variant a stored run read, and so whether its match is about
-the CV the vacancy goes with now. Nothing here starts a run or sends anything.
+the CV the vacancy goes with now. ``record_sent`` remembers the variant in effect on a
+vacancy when the user marks it applied, as the CV that went out with the application;
+``correct_sent`` is the user's own word on it afterwards. Nothing here starts a run or
+sends anything.
 
 Usage:
     import job_radar.review.cv as review_cv
@@ -113,8 +116,16 @@ def choice(
     )
 
 
+def session_paths(session: sa_orm.Session) -> profile_variants.Paths | None:
+    """Where the CVs are, by the settings a web request carries on its session;
+    ``None`` elsewhere: the settings of the environment are used then."""
+    settings = session.info.get("settings")
+    return profile_variants.Paths.of(settings) if settings is not None else None
+
+
 def files(session: sa_orm.Session, paths: profile_variants.Paths | None = None) -> Files:
     """The variants and the marks as they are now."""
+    paths = paths if paths is not None else session_paths(session)
     return Files(profile_variants.found(paths), profile_variants.load_marks(session))
 
 
@@ -147,3 +158,30 @@ def made_with(analysis: models.ClaudeAnalysis | None, default: str | None) -> st
     if analysis is None:
         return None
     return analysis.cv_variant or default
+
+
+def record_sent(
+    session: sa_orm.Session,
+    opportunity: models.Opportunity,
+    paths: profile_variants.Paths | None = None,
+    *,
+    version: bool = True,
+) -> None:
+    """Remember the CV in effect now as the one that went out with the application to a
+    vacancy: its name and the version of its file. Called when the user marks the
+    vacancy applied; it asks nothing. Without a CV nothing is known and nothing is
+    stored. ``version=False`` for an application sent some time ago: the file may have
+    changed since, so only the name is kept. Does not commit: the caller does."""
+    variant = of(session, opportunity, paths).variant
+    opportunity.cv_sent = variant.name if variant is not None else None
+    opportunity.cv_sent_version = variant.cv.digest if variant is not None and version else None
+
+
+def correct_sent(
+    session: sa_orm.Session, opportunity: models.Opportunity, name: str | None
+) -> None:
+    """The user's own word on which CV went out; without a name, unknown. Which version
+    of the file it was is not known any more, so none is kept."""
+    opportunity.cv_sent = name or None
+    opportunity.cv_sent_version = None
+    session.commit()

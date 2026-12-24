@@ -296,6 +296,8 @@ class HistoryEvent:
     application_id: int | None = None
     rejection_id: int | None = None
     email_id: int | None = None
+    # the CV that went out with an application that belongs to a vacancy (#108)
+    cv: str | None = None
 
     @property
     def ref(self) -> tuple[str, int] | None:
@@ -335,6 +337,19 @@ def other_vacancies(
     return sorted(dated, key=lambda pair: pair[1], reverse=True)
 
 
+def _cv_sent(session: sa_orm.Session, company_id: int) -> dict[int | None, str]:
+    """The CV that went out, by vacancy, for the company's applied vacancies that have
+    one recorded."""
+    rows = session.execute(
+        sa.select(models.Opportunity.id, models.Opportunity.cv_sent).where(
+            models.Opportunity.company_id == company_id,
+            models.Opportunity.state == models.OpportunityState.APPLIED,
+            models.Opportunity.cv_sent.is_not(None),
+        )
+    ).all()
+    return {row.id: row.cv_sent for row in rows}
+
+
 def company_history(session: sa_orm.Session, company_id: int) -> list[HistoryEvent]:
     """Everything known about the company, newest first."""
     threads = dict(
@@ -346,12 +361,14 @@ def company_history(session: sa_orm.Session, company_id: int) -> list[HistoryEve
     )
     events: list[HistoryEvent] = []
     represented: set[int] = set()
-    for app in session.scalars(
+    applications = session.scalars(
         sa.select(models.Application).where(
             models.Application.company_id == company_id,
             models.Application.review != models.ApplicationReview.DISMISSED,
         )
-    ):
+    ).all()
+    sent = _cv_sent(session, company_id) if any(a.opportunity_id for a in applications) else {}
+    for app in applications:
         represented.add(app.email_message_id)
         kind = "applied" if app.review is models.ApplicationReview.CONFIRMED else "applied?"
         url = gmail_url(
@@ -364,6 +381,7 @@ def company_history(session: sa_orm.Session, company_id: int) -> list[HistoryEve
                 app.role or "unknown role",
                 url,
                 application_id=app.id,
+                cv=sent.get(app.opportunity_id),
             )
         )
     for r in session.scalars(

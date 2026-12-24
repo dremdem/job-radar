@@ -161,7 +161,7 @@ The other pages (Applications, Skills, Settings, Profile, Capture) use the same 
 Some things never reach the mail or the sources Job Radar reads.
 
 **An event.** Under **Company history** (in the panel and on the vacancy page): the kind, the date (today by default) and a short comment, then **Add event**. Kinds: recruiter outreach, call, interview, test task, offer, applied, rejection, other.
-- **Applied** records an application (source `manual`) and moves the vacancy to Applied.
+- **Applied** records an application (source `manual`) and moves the vacancy to Applied. Like the **applied** button, it remembers which CV went out ([cv.md](cv.md#what-went-out-with-an-application)).
 - **Rejection** records a rejection by the company, so its other vacancies get the usual penalty.
 - The rest are stored as company events. They show in the history; like every history record they have a **×** to delete them ([applications.md](applications.md#deleting-a-record-225)).
 
