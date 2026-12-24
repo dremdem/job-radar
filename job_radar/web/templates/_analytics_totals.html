@@ -1,0 +1,12 @@
+{# The Totals section (docs/analytics.md#totals): `data` is this period, `before` the one before. #}
+<div class="stat-grid stat-grid-auto">
+  {% for key, label in totals_numbers.items() %}
+  <div class="stat">
+    <div class="stat-label">{{ label }}</div>
+    <div class="stat-value" data-total="{{ key }}">{{ data[key] }}</div>
+    <div class="stat-note">{{ before[key] }} in the period before</div>
+  </div>
+  {% endfor %}
+</div>
+<h3 class="chart-title">New vacancies by day</h3>
+{{ charts.bars(new_by_day, "New vacancies by day", "vacancies") }}

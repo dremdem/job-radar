@@ -199,9 +199,20 @@ One decision you made in the queue (`user_actions`): interested, ignore, applied
 | `created_at` | UTC |
 | `undone_at` | UTC; set when undone, the action is then never offered again |
 
+## AnalyticsReport
+
+What one analytics section counted for one finished period (`analytics_reports`), stored once so the period stays as it was. Unique on `period_start`, `period_end`, `kind`. See [analytics.md](analytics.md#reports).
+
+| Column | Notes |
+|---|---|
+| `period_start`, `period_end` | The first day of the period and the first day after it, as dates of the machine's local zone |
+| `kind` | The section's key, e.g. `totals` |
+| `data` | JSON: the section's numbers |
+| `built_at` | UTC; when it was counted. Later than the period's end for a report built on an old database or with `--rebuild` |
+
 ## AppSetting
 
-Key/value settings edited on the Settings page (`app_settings`): `key` (primary key), `value` (JSON). See [settings.md](settings.md).
+Key/value settings edited on the Settings page (`app_settings`): `key` (primary key), `value` (JSON). See [settings.md](settings.md). The key `analytics` holds the period of the reports ([analytics.md](analytics.md#period)).
 
 ## TelegramPost
 

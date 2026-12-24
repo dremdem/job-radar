@@ -4,7 +4,8 @@ Commands: ``db upgrade`` and the duplicate merges, ``serve`` for the web UI, ``s
 one source or all of them, ``import ...`` for single import steps over mail already in the
 database, ``ats ...`` for original postings on employer boards (docs/ats.md), ``gmail auth`` for the
 one-time read-only consent, ``analyze`` for the local
-model and ``demo`` for sample data. The commands are thin: the work is done in
+model, ``analytics build`` for the stored reports (docs/analytics.md) and ``demo`` for
+sample data. The commands are thin: the work is done in
 ``pipeline`` and the source modules. See docs/usage.md.
 
 Usage:
@@ -15,8 +16,11 @@ import datetime as dt
 import typing as t
 
 import sqlalchemy as sa
+import sqlalchemy.orm as sa_orm
 import typer
 
+import job_radar.analytics.periods as analytics_periods
+import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
 import job_radar.demo as jr_demo
@@ -32,6 +36,8 @@ import_app = typer.Typer(help="Turn stored data into opportunities.", no_args_is
 app.add_typer(import_app, name="import")
 ats_app = typer.Typer(help="Original postings on employer ATS boards.", no_args_is_help=True)
 app.add_typer(ats_app, name="ats")
+analytics_app = typer.Typer(help="Analytics reports.", no_args_is_help=True)
+app.add_typer(analytics_app, name="analytics")
 
 
 @db_app.command("upgrade")
@@ -162,6 +168,44 @@ def _session_run(action: t.Callable[..., None]) -> None:
             action(session, settings)
     finally:
         engine.dispose()
+
+
+@analytics_app.command("build")
+def analytics_build(
+    period: t.Annotated[
+        str | None,
+        typer.Option(help="A day of a finished period, YYYY-MM-DD. Default: every missing one."),
+    ] = None,
+    rebuild: t.Annotated[
+        bool, typer.Option("--rebuild", help="Count a stored report again and replace it.")
+    ] = False,
+) -> None:
+    """Store the analytics reports of finished periods (docs/analytics.md)."""
+    if rebuild and period is None:
+        typer.echo("--rebuild needs --period: say which report to replace.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        day = dt.date.fromisoformat(period) if period else None
+    except ValueError as e:
+        typer.echo(f"--period must be a day like 2026-12-01, not {period!r}.", err=True)
+        raise typer.Exit(code=1) from e
+
+    def run(session: sa_orm.Session, settings: config.Settings) -> None:
+        if day is None:
+            built = analytics_reports.build_due(session)
+            names = ", ".join(p.label for p in built)
+            typer.echo(f"Stored: {names}." if built else "Up to date: nothing to store.")
+            return
+        chosen = analytics_periods.containing(analytics_periods.load_length(session), day)
+        if not chosen.finished():
+            typer.echo(f"{chosen.label} is not over yet: it is counted live.", err=True)
+            raise typer.Exit(code=1)
+        if analytics_reports.build(session, chosen, rebuild=rebuild):
+            typer.echo(f"Stored: {chosen.label}.")
+        else:
+            typer.echo(f"{chosen.label} is already stored; --rebuild replaces it.")
+
+    _session_run(run)
 
 
 @ats_app.command("run")

@@ -8,8 +8,9 @@ seen is a ``SourceRecord`` with ``JobSnapshot`` texts. Mail is stored as ``Email
 Analyses: ``DescriptionAnalysis`` (local model), ``ClaudeAnalysis`` with its chat in
 ``ClaudeMessage``, and Claude's memory in ``ClaudeMemory``. ``SyncCursor``,
 ``LinkedInFetch``, ``AppSetting`` and ``TelegramPost`` are bookkeeping; ``AtsBoard`` and
-``AtsLookup`` remember employer boards and the search for original postings (#2). Enums are stored
-as plain strings. Schema changes go through Alembic migrations. See docs/data-model.md.
+``AtsLookup`` remember employer boards and the search for original postings (#2).
+``AnalyticsReport`` keeps what the analytics sections counted for a finished period. Enums are
+stored as plain strings. Schema changes go through Alembic migrations. See docs/data-model.md.
 
 Usage:
     import job_radar.models as models
@@ -418,6 +419,24 @@ class CompanyEvent(Base):
     at: sa_orm.Mapped[dt.datetime]
     comment: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.Text)
     created_at: sa_orm.Mapped[dt.datetime] = sa_orm.mapped_column(default=utcnow)
+
+
+class AnalyticsReport(Base):
+    """What one analytics section counted for one finished period, stored once so a past
+    period stays as it was (docs/analytics.md). Built by ``analytics.reports``."""
+
+    __tablename__ = "analytics_reports"
+    __table_args__ = (sa.UniqueConstraint("period_start", "period_end", "kind"),)
+
+    id: sa_orm.Mapped[int] = sa_orm.mapped_column(primary_key=True)
+    # first day of the period, in the machine's local zone
+    period_start: sa_orm.Mapped[dt.date] = sa_orm.mapped_column(index=True)
+    # first day after the period
+    period_end: sa_orm.Mapped[dt.date]
+    # the section's key, see analytics.reports.SECTIONS
+    kind: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String(32))
+    data: sa_orm.Mapped[dict[str, t.Any]] = sa_orm.mapped_column(sa.JSON)
+    built_at: sa_orm.Mapped[dt.datetime] = sa_orm.mapped_column(default=utcnow)
 
 
 class AppSetting(Base):

@@ -15,6 +15,7 @@ import sqlalchemy.orm as sa_orm
 
 import job_radar.ai.claude.analysis as claude_analysis
 import job_radar.ai.claude.prompt as claude_prompt
+import job_radar.analytics.periods as analytics_periods
 import job_radar.config as config
 import job_radar.history.contacts as history_contacts
 import job_radar.history.rejections as history_rejections
@@ -261,6 +262,8 @@ def settings_context(session: sa_orm.Session, settings: config.Settings) -> dict
         "models": claude_analysis.MODELS,
         "languages": claude_analysis.LANGUAGES,
         "cv_path": settings.cv_path,
+        "analytics_length": analytics_periods.load_length(session),
+        "analytics_lengths": analytics_periods.LENGTHS,
         "message": None,
     }
 

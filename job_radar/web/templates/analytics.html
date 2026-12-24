@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_charts.html" as charts %}
+{% block title %}Analytics · Job Radar{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Analytics</h1>
+    <p class="page-sub">Numbers about your search, one report per {{ length_label | lower }}. A finished period is stored and stays as it was; the current one is counted live. The period is chosen in <a href="/settings#analytics">Settings</a>. Details: docs/analytics.md.</p>
+  </div>
+</div>
+<nav class="desc-switch period-switch mb-2" aria-label="Period">
+  {% for item in picker %}
+  <a href="/analytics{% if not item.current %}?period={{ item.period.start.isoformat() }}{% endif %}"{% if item.period == report.period %} class="active" aria-current="true"{% endif %}>{{ item.period.label }}{% if item.current %} · now{% endif %}</a>
+  {% endfor %}
+</nav>
+<p class="small muted" id="report-status">
+  {% if report.stored %}Stored report, built {{ report.built_at | local("%d.%m.%Y %H:%M") }}.
+  {% elif is_current %}The current period, counted live: it is not over, so the period before is a whole one and this one is not.
+  {% else %}No stored report for this period: counted live from the data as it is now.{% endif %}
+  Compared with {{ previous.period.label }}{% if previous.stored %} (stored){% endif %}.
+</p>
+{% if empty %}
+<p class="muted" id="analytics-empty">Nothing to count yet: no vacancy has arrived. Run a sync, or try <code>job-radar demo</code>.</p>
+{% endif %}
+<div class="stack">
+  {% for section in sections %}
+  <section class="panel-card" id="section-{{ section.key }}">
+    <h2 class="section-title">{{ section.title }}</h2>
+    {% with data = report.data[section.key], before = previous.data[section.key] %}
+    {% include "_analytics_" ~ section.key ~ ".html" %}
+    {% endwith %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
