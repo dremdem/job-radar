@@ -1,6 +1,7 @@
 """Technologies a vacancy may require, and the user's own stack.
 
-The catalogue (``Tech``) has a pattern for each technology. The user's ``Profile``
+The catalogue (``Tech``) has a pattern for each technology the stack check asks about:
+the ``gap`` entries of the skills dictionary (``profile.skills``). The user's ``Profile``
 (profile.yaml) says what they know, what they can learn quickly and what is a blocker,
 plus where they live. ``unknown_mentions`` lists the technologies a description asks for
 and the profile lacks; ``says_optional`` and ``known_alternative`` soften a mention that
@@ -15,6 +16,8 @@ import pathlib
 import re
 
 import yaml
+
+import job_radar.profile.skills as profile_skills
 
 
 @dataclasses.dataclass(frozen=True)
@@ -33,61 +36,16 @@ class Tech:
 
 
 def _t(name: str, what: str, pattern: str | None = None, case: bool = False) -> Tech:
-    return Tech(name, pattern or rf"(?<![\w.]){re.escape(name)}(?![\w#+])", what, case)
+    return Tech(name, pattern or profile_skills.word_pattern(name), what, case)
 
 
-# Common in backend / data vacancies. Basics (Git, SQL, REST, Linux) are left out on purpose.
+# The entries of the skills dictionary the stack check asks about: technologies common
+# in backend / data vacancies. Basics (Git, SQL, REST, Linux) and the rest of the
+# dictionary are left out on purpose (docs/skills.md#the-dictionary).
 CATALOGUE: list[Tech] = [
-    # Languages
-    _t("Go", "the Go / Golang programming language", r"\bGo\b(?![!-])|(?i:\bgolang\b)", case=True),
-    _t("Java", "the Java programming language", r"\bJava\b(?!\s*Script)"),
-    _t("Kotlin", "the Kotlin programming language"),
-    _t("Scala", "the Scala programming language"),
-    _t("Rust", "the Rust programming language", r"\bRust\b", case=True),
-    _t("C++", "the C++ programming language", r"(?<!\w)C\+\+"),
-    _t("C#", "the C# / .NET platform", r"(?<!\w)C#|\.NET\b"),
-    _t("Ruby", "the Ruby language / Ruby on Rails", r"\bRuby\b|\bRails\b"),
-    _t("PHP", "the PHP language", r"\bPHP\b"),
-    _t("Node.js", "Node.js on the backend", r"\bNode(\.?js)?\b"),
-    _t("Elixir", "the Elixir language"),
-    _t("Swift", "Swift / iOS development", r"\bSwift\b|\biOS\b"),
-    _t("Solidity", "Solidity smart contracts"),
-    # Frontend
-    _t("Vue", "the Vue.js framework", r"\bVue(\.?js)?\b"),
-    _t("Angular", "the Angular framework", r"\bAngular\b"),
-    # Data stores
-    _t("Redis", "Redis"),
-    _t("Cassandra", "Apache Cassandra"),
-    _t("DynamoDB", "Amazon DynamoDB"),
-    _t("ClickHouse", "ClickHouse"),
-    _t("Snowflake", "the Snowflake data warehouse"),
-    _t("BigQuery", "Google BigQuery"),
-    _t("Neo4j", "the Neo4j graph database"),
-    # Messaging and APIs
-    _t("Kafka", "Apache Kafka"),
-    _t("RabbitMQ", "RabbitMQ"),
-    _t("gRPC", "gRPC"),
-    # Cloud and infrastructure
-    _t("Azure", "Microsoft Azure"),
-    _t("Terraform", "HashiCorp Terraform"),
-    _t("Ansible", "Ansible"),
-    _t("Helm", "Helm charts for Kubernetes", r"\bHelm\b"),
-    _t("Istio", "the Istio service mesh"),
-    _t("Kubernetes", "Kubernetes", r"\bKubernetes\b|\bK8s\b"),
-    # Observability
-    _t("Prometheus", "Prometheus monitoring"),
-    _t("Grafana", "Grafana"),
-    _t("Datadog", "Datadog"),
-    _t("OpenTelemetry", "OpenTelemetry"),
-    # Data and ML
-    _t("Spark", "Apache Spark / PySpark", r"\b(Py)?Spark\b"),
-    _t("Flink", "Apache Flink"),
-    _t("Databricks", "Databricks"),
-    _t("dbt", "the dbt data build tool", r"\bdbt\b"),
-    _t("Hadoop", "Hadoop"),
-    _t("PyTorch", "PyTorch"),
-    _t("TensorFlow", "TensorFlow"),
-    _t("CUDA", "CUDA / GPU programming"),
+    Tech(skill.name, skill.pattern, skill.what, skill.case)
+    for skill in profile_skills.DICTIONARY
+    if skill.gap
 ]
 
 
