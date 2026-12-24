@@ -10,7 +10,7 @@ Job Radar reads your CV from Markdown files you write and keep yourself: the one
 | The check on the Profile page | This page: no model, only code |
 | The analytics section **Your CV against the market** | What the vacancies of a period ask for and the CV does not name ([analytics.md](analytics.md#your-cv-against-the-market)) |
 
-With several CVs every reader of this table reads the **default** one. Without either setting every reader says that no CV is configured, and nothing else changes.
+With several CVs, Claude's analysis of a vacancy reads [the CV of that vacancy](#the-cv-of-a-vacancy) and every other reader of this table the **default** one. Without either setting every reader says that no CV is configured, and nothing else changes.
 
 ## The check on the Profile page
 
@@ -54,12 +54,13 @@ What is read:
 - `JOB_RADAR_CV_PATH` keeps working. Alone, it is the only variant. With a folder, its file is a variant too, wherever it lies; a file of the folder with the same name is then left out.
 - With one variant nothing changes: the block is **Your CV**, as above.
 
-With two or more the block is **Your CVs**: a table of the variants (words, when changed, version, how many rules of the check are fine), and under it each variant with its own check and its own comparison with the profile. Two marks are chosen in the table and saved with **Save** (stored in `app_settings` under `cv_variants`):
+With two or more the block is **Your CVs**: a table of the variants (words, when changed, version, how many rules of the check are fine), and under it each variant with its own check and its own comparison with the profile. Three marks are chosen there and saved with one **Save** (stored in `app_settings` under `cv_variants`):
 
 | Mark | What it means |
 |---|---|
-| **Default** | The variant every reader of "the CV" uses: Claude's analysis of a vacancy, the conclusion on what to learn, the advice on the CV, **Your CV against the market**. Until you choose: the file of `JOB_RADAR_CV_PATH`, without one the first by name |
+| **Default** | The variant used when nothing says otherwise: the conclusion on what to learn, the advice on the CV, **Your CV against the market**, and a vacancy no CV is marked for. Until you choose: the file of `JOB_RADAR_CV_PATH`, without one the first by name |
 | **Base** | Optional: the full record of the facts, everything in one file. Nobody is sent it; it is kept so the others can be compared with it. It may be the default too, but does not have to be |
+| **Roles** | Under each CV: the roles it is written for, ticked from the roles a vacancy title is [read into](analytics.md#titles) (Backend, Data Engineer, ML / AI Engineer, Forward Deployed and so on). They decide which CV a vacancy is [suggested](#the-cv-of-a-vacancy) |
 
 A mark that names a file that is gone (renamed, deleted) is shown as such, and the rule of the table applies until you choose again.
 
@@ -72,12 +73,32 @@ A variant is expected to select from the base and reword it, never to say more. 
 
 It is a list to look at, not a gate: nothing is blocked and nothing is changed. A fact enters through the base, by your hand, and a variant that drifts from it is shown. Without a base there is no such check.
 
-Choosing a variant per vacancy, remembering which one went out with an application and the analytics per variant are the next steps of [#108](https://github.com/dremdem/job-radar/issues/108).
+## The CV of a vacancy
+
+With two or more CVs every vacancy goes with one of them. Job Radar **suggests** it and you can choose another; it never sends a CV anywhere.
+
+The suggestion, in this order:
+
+1. The CV marked for the **role** of the title. "Senior Data Engineer (Remote)" is read into Data Engineer, so it gets the CV ticked for Data Engineer.
+2. When several are marked for that role: the one written in the **language** of the vacancy (a CV mostly in Cyrillic for a vacancy mostly in Cyrillic, title and description together); then the default one if it is among them; then the first by name.
+3. When none is marked for the role: the **default** one.
+
+On the card of a vacancy, the block **Claude** shows **CV for this vacancy** with the suggested one and the reason. Choosing another one there is remembered on the vacancy (`opportunities.cv_variant`); choosing the suggested one again forgets it, so a later change of the marks reaches the vacancy. A choice whose file is gone is shown as such, and the suggestion is used.
+
+What it changes:
+
+- **Claude's analysis** of the vacancy, and the chat about it, read the CV in effect at that moment. Analyses queued automatically use the suggestion. The run stores the name of the variant and the version of the file (`claude_analyses.cv_variant`, `cv_version`), so a match can always say which text it is about.
+- **A match belongs to a vacancy and a CV.** When the latest analysis read another CV than the one the vacancy goes with now, the card says so, and the queue adds it to the line of the verdict (`Claude: maybe · 70% · CV: data, now backend`). Changing the CV never starts a run by itself: a run costs, so **Analyze again** is yours to press.
+- An analysis made before there were variants has no name stored; it read the default CV and counts as such.
+
+Remembering which CV went out with an application and the analytics per variant are the next steps of [#108](https://github.com/dremdem/job-radar/issues/108).
 
 ## Code
 
 | Module | What it holds |
 |---|---|
 | `profile/cv.py` | `Cv` (the file, its text and version), `load`, the rules of the check (`check`), the comparison with the profile (`against_profile`) |
-| `profile/variants.py` | The variants (`found`), the marks of the Profile page (`Marks`, `load_marks`, `save_marks`), the default one (`default`, `in_effect`) and the check against the base (`beyond`) |
+| `profile/variants.py` | The variants (`found`), the marks of the Profile page (`Marks`, `load_marks`, `save_marks`), the default one (`default`, `in_effect`), the ones marked for a role (`tagged`) and the check against the base (`beyond`) |
+| `review/cv.py` | The CV of one vacancy: `suggest`, the `Choice` in effect (`of`), `choose`, and which CV a stored analysis read (`made_with`) |
+| `web/routes/claude.py`, `_claude_section.html` | The choice on the card (`POST /opportunities/{id}/cv`) |
 | `web/routes/settings.py`, `profile.html` | The Profile page with the block |

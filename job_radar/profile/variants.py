@@ -6,10 +6,12 @@ without ``.md``. ``found`` lists them as ``Variant`` objects, read where they li
 the files cannot say is in ``Marks``, chosen on the Profile page and stored in
 ``AppSetting`` (``load_marks``, ``save_marks``): the name of the **default** variant, the
 one every reader of "the CV" uses (``default``; ``in_effect`` and ``current`` give its
-file to an analysis, a sync step, an analytics section), and the name of the optional
-**base**, the full record the others are compared with (``base``). ``beyond`` is that
-comparison: what a variant says and the base does not. The database holds names, never
-a text. See docs/cv.md#several-cvs and docs/adr/0003-several-cvs.md.
+file to a sync step, an analytics section), the name of the optional **base**, the full
+record the others are compared with (``base``), and the **roles** each variant is for,
+the roles a vacancy title is read into (``tagged``). ``beyond`` is the comparison with
+the base: what a variant says and the base does not. The database holds names, never a
+text. Which variant goes with one vacancy is in ``job_radar.review.cv``. See
+docs/cv.md#several-cvs and docs/adr/0003-several-cvs.md.
 
 Usage:
     import job_radar.profile.variants as profile_variants
@@ -53,11 +55,13 @@ class Variant:
 
 @dataclasses.dataclass(frozen=True)
 class Marks:
-    """What the files cannot say, by the name of a variant: which one is the default
-    and which one, if any, is the base. ``None``: not chosen."""
+    """What the files cannot say, by the name of a variant: which one is the default,
+    which one, if any, is the base (``None``: not chosen), and the roles a variant is
+    for, as the keys of ``job_radar.profile.titles``."""
 
     default: str | None = None
     base: str | None = None
+    roles: dict[str, tuple[str, ...]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -105,12 +109,23 @@ def found(paths: Paths | None = None) -> list[Variant]:
 def load_marks(session: sa_orm.Session) -> Marks:
     row = session.get(models.AppSetting, SETTINGS_KEY)
     stored = row.value if row is not None and isinstance(row.value, dict) else {}
-    return Marks(stored.get("default") or None, stored.get("base") or None)
+    roles = stored.get("roles")
+    return Marks(
+        stored.get("default") or None,
+        stored.get("base") or None,
+        {name: tuple(keys) for name, keys in roles.items() if keys}
+        if isinstance(roles, dict)
+        else {},
+    )
 
 
 def save_marks(session: sa_orm.Session, marks: Marks) -> None:
     row = session.get(models.AppSetting, SETTINGS_KEY) or models.AppSetting(key=SETTINGS_KEY)
-    row.value = dataclasses.asdict(marks)
+    row.value = {
+        "default": marks.default,
+        "base": marks.base,
+        "roles": {name: list(keys) for name, keys in marks.roles.items() if keys},
+    }
     session.add(row)
     session.commit()
 
@@ -130,6 +145,11 @@ def base(variants: list[Variant], marks: Marks) -> Variant | None:
     """The variant marked as the full record; ``None`` when none is, or its file is
     gone."""
     return named(variants, marks.base)
+
+
+def tagged(variants: list[Variant], marks: Marks, role: str) -> list[Variant]:
+    """The variants marked as written for a role, in the order of ``found``."""
+    return [variant for variant in variants if role in marks.roles.get(variant.name, ())]
 
 
 def in_effect(session: sa_orm.Session, paths: Paths | None = None) -> profile_cv.Cv | None:

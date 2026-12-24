@@ -1,6 +1,19 @@
 <section id="claude-section"{% if polling %} hx-get="/opportunities/{{ opportunity_id }}/claude" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %} class="claude-blocks" data-opportunity="{{ opportunity_id }}" data-chat-pending="{{ 1 if chat_pending else 0 }}">
   <div class="panel-card" id="sec-claude">
   <h3>Claude</h3>
+  {% if cv %}
+  <form class="cv-choice small" id="cv-choice" hx-post="/opportunities/{{ opportunity_id }}/cv" hx-target="#claude-section" hx-swap="outerHTML" hx-trigger="change">
+    <label for="cv-variant">CV for this vacancy</label>
+    <select id="cv-variant" name="variant" class="form-select form-select-sm" data-in-effect="{{ cv.name }}">
+      <option value=""{% if not cv.own %} selected{% endif %}>{{ cv.suggested }} (suggested)</option>
+      {% for name in cv.names if name != cv.suggested %}<option value="{{ name }}"{% if cv.own and cv.name == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <span class="muted">{% if cv.lost %}<span id="cv-choice-lost">Your choice <b>{{ cv.lost }}</b> has no file now; the suggested one is used.</span> {% endif %}{% if cv.by_role %}Suggested by the role of the title: {{ cv.role }}.{% else %}Suggested: the default one, no CV is marked for {{ cv.role }} on the <a href="/profile#cv-check">Profile</a> page.{% endif %} Claude reads the chosen one.</span>
+  </form>
+  {% if cv.made_with %}
+  <p class="small" id="cv-differs">The analysis below read the CV <b>{{ cv.made_with }}</b>; this vacancy now goes with <b>{{ cv.name }}</b>. Its match is about the other text: analyze again to get one for this CV.</p>
+  {% endif %}
+  {% endif %}
   {% if claude %}{% set open_result = true %}{% include "_claude.html" %}{% endif %}
   {% if not claude or claude.state in ("done", "failed") %}
   <p><button class="btn btn-sm {{ 'btn-outline-primary' if claude else 'btn-primary' }}" hx-post="/opportunities/{{ opportunity_id }}/claude" hx-target="#claude-section" hx-swap="outerHTML">{{ "Analyze again" if claude else "Analyze with Claude" }}</button>

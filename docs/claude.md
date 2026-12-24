@@ -14,7 +14,7 @@ The local model (docs/ai.md) sorts every vacancy cheaply. For the few vacancies 
 
 | Part | From |
 |---|---|
-| Your CV | the file in `JOB_RADAR_CV_PATH` (e.g. `~/cv/backend.md`); with [several CVs](cv.md#several-cvs), the default one |
+| Your CV | the file in `JOB_RADAR_CV_PATH` (e.g. `~/cv/backend.md`); with [several CVs](cv.md#several-cvs), the one that goes with this vacancy ([the CV of a vacancy](cv.md#the-cv-of-a-vacancy)). The run stores which one it read |
 | Your profile | known / learnable / blockers / rules from [Profile](ai.md#stack-vs-your-cv); languages and anything else about you go into `rules` |
 | Fixed facts | full remote only, any timezone is fine |
 | Where you live | `home` from the Profile: "I live in <home> and will not relocate"; left out when `home` is empty. The quick prompts (cover letter, questions to ask) say "remote from <home>" too |

@@ -43,6 +43,12 @@
   {% if ids and cv.advice %}
   <p class="small" id="cv-advice-link"><a href="{{ cv.advice.href }}">Claude's advice on the CV</a>, written {{ cv.advice.built_at | local("%d.%m.%Y %H:%M") }}{% if cv.advice.stale %} <span class="muted">for an older version of the file: ask again on that page</span>{% endif %}.</p>
   {% endif %}
+  {% if cv.several %}
+  <fieldset class="cv-roles small" data-roles="{{ row.name }}">
+    <legend class="small muted">Written for these roles <span class="muted">(a vacancy whose title is read into one of them is suggested this CV)</span></legend>
+    {% for key, label in cv.roles.items() %}<label class="form-check form-check-inline"><input type="checkbox" class="form-check-input" form="cv-variants" name="roles" value="{{ row.name }}|{{ key }}"{% if key in row.roles %} checked{% endif %}> {{ label }}</label>{% endfor %}
+  </fieldset>
+  {% endif %}
   {% if row.beyond is not none %}
   {% if not row.beyond %}
   <p class="small muted" data-beyond="nothing">Says nothing the base (<b>{{ cv.base }}</b>) does not: every technology and every date range of its experience is in the base too.</p>
@@ -106,7 +112,7 @@
       </tbody>
     </table>
     </div>
-    <p><button type="submit" class="btn btn-primary btn-sm">Save</button></p>
+    <p><button type="submit" class="btn btn-primary btn-sm">Save</button> <span class="small muted">saves the default, the base and the roles ticked under each CV below</span></p>
   </form>
   {% for row in cv.variants %}
   <details class="cv-variant" id="cv-variant-{{ loop.index }}" data-variant="{{ row.name }}"{% if row.default %} open{% endif %}>

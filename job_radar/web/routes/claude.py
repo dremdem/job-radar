@@ -12,6 +12,8 @@ import sqlalchemy.orm as sa_orm
 
 import job_radar.ai.claude.analysis as claude_analysis
 import job_radar.ai.claude.memory as claude_memory
+import job_radar.profile.variants as profile_variants
+import job_radar.review.cv as review_cv
 import job_radar.web.context as web_context
 import job_radar.web.deps as web_deps
 import job_radar.web.templating as web_templating
@@ -37,6 +39,24 @@ def opportunity_analyze(
     web_context.get_opportunity(session, opportunity_id)
     claude_analysis.enqueue(session, [opportunity_id])
     request.app.state.claude_worker.wake()
+    context = web_context.claude_context(session, opportunity_id)
+    return web_templating.templates.TemplateResponse(request, "_claude_section.html", context)
+
+
+@router.post("/opportunities/{opportunity_id}/cv", response_class=fastapi_responses.HTMLResponse)
+def opportunity_cv(
+    request: fastapi.Request,
+    opportunity_id: int,
+    session: web_deps.SessionDep,
+    variant: t.Annotated[str, fastapi.Form()] = "",
+) -> fastapi_responses.HTMLResponse:
+    """Choose the CV of a vacancy on its card; an empty name goes back to the suggested
+    one (docs/cv.md#the-cv-of-a-vacancy). No analysis is started by it."""
+    opportunity = web_context.get_opportunity(session, opportunity_id)
+    paths = profile_variants.Paths.of(request.app.state.settings)
+    if variant and not profile_variants.named(profile_variants.found(paths), variant):
+        raise fastapi.HTTPException(status_code=422, detail="No such CV")
+    review_cv.choose(session, opportunity, variant)
     context = web_context.claude_context(session, opportunity_id)
     return web_templating.templates.TemplateResponse(request, "_claude_section.html", context)
 

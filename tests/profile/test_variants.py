@@ -139,9 +139,23 @@ def test_marks_are_stored_as_names(session):
     profile_variants.save_marks(session, profile_variants.Marks("backend", "full"))
     assert profile_variants.load_marks(session) == profile_variants.Marks("backend", "full")
     stored = session.get(models.AppSetting, profile_variants.SETTINGS_KEY).value
-    assert stored == {"default": "backend", "base": "full"}
+    assert stored == {"default": "backend", "base": "full", "roles": {}}
     profile_variants.save_marks(session, profile_variants.Marks("backend", None))
     assert profile_variants.load_marks(session).base is None
+
+
+def test_roles_are_stored_with_the_marks_and_find_the_variants(session, cv_dir):
+    (cv_dir / "backend.md").write_text(BACKEND)
+    (cv_dir / "data.md").write_text(DATA)
+    roles = {"backend": ("backend", "fullstack"), "data": ("data_engineer",), "gone": ()}
+    profile_variants.save_marks(session, profile_variants.Marks(roles=roles))
+    marks = profile_variants.load_marks(session)
+    # a variant without a role is not stored
+    assert marks.roles == {"backend": ("backend", "fullstack"), "data": ("data_engineer",)}
+    found = profile_variants.found(paths(None, cv_dir))
+    assert names(profile_variants.tagged(found, marks, "fullstack")) == ["backend"]
+    assert names(profile_variants.tagged(found, marks, "data_engineer")) == ["data"]
+    assert profile_variants.tagged(found, marks, "qa") == []
 
 
 def test_the_default_is_the_marked_one_or_the_first(cv_dir):
