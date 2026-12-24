@@ -23,6 +23,7 @@ import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.periods as analytics_periods
+import job_radar.analytics.sources as analytics_sources
 import job_radar.analytics.totals as analytics_totals
 import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
@@ -60,6 +61,7 @@ class Section:
 SECTIONS: list[Section] = [
     Section("totals", "Totals", analytics_totals.build, version=analytics_totals.VERSION),
     Section("vacancies", "Vacancies of the period", analytics_vacancies.build, live=True),
+    Section("sources", "Sources", analytics_sources.build, live=True),
     Section("applications", "Applications of the period", analytics_applications.build, live=True),
 ]
 

@@ -333,3 +333,82 @@ def test_totals_say_since_when_decisions_are_logged(client, session):
     current = client.get("/analytics").text
     assert 'id="log-note"' not in current
     assert total(client.get(f"/analytics?period={week.start.isoformat()}").text, "interested") == 1
+
+
+def source_vacancy(
+    session,
+    source_type: models.SourceType,
+    state: models.OpportunityState,
+    created: dt.datetime,
+    n: int,
+) -> None:
+    opportunity = models.Opportunity(
+        title=f"Vacancy {n}",
+        company=dedup.get_or_create_company(session, "Acme"),
+        state=state,
+        created_at=created,
+    )
+    session.add(opportunity)
+    session.flush()
+    session.add(
+        models.SourceRecord(
+            source_type=source_type,
+            external_id=str(n),
+            opportunity_id=opportunity.id,
+            first_seen_at=created,
+        )
+    )
+    session.commit()
+
+
+def source_order(text: str, table: str = "sources-table") -> list[str]:
+    body = text.split(f'id="{table}"')[1].split("</table>")[0]
+    return re.findall(r'data-source="([^"]+)"', body)
+
+
+def test_sources_section_without_vacancies(client):
+    text = client.get("/analytics").text
+    assert 'id="section-sources"' in text
+    assert "No vacancy arrived in this period." in text
+
+
+def test_sources_section_lists_the_sources_and_sorts_by_a_column(client, session):
+    now = dt.datetime.now(dt.UTC)
+    for n in range(3):
+        source_vacancy(
+            session, models.SourceType.LINKEDIN_ALERT, models.OpportunityState.NEW, now, n
+        )
+    source_vacancy(session, models.SourceType.HH, models.OpportunityState.APPLIED, now, 10)
+    source_vacancy(session, models.SourceType.HH, models.OpportunityState.IGNORE, now, 11)
+    text = client.get("/analytics").text
+    # most new vacancies first by default
+    assert source_order(text) == ["linkedin", "hh"]
+    assert ">LinkedIn</td>" in text and ">hh.ru</td>" in text
+    assert '<span data-column="applied_share">50%</span>' in text
+    start = analytics_periods.current("week").start.isoformat()
+    assert f'href="/analytics?period={start}&amp;sort=applied#section-sources"' in text
+    by_applied = client.get(f"/analytics?period={start}&sort=applied").text
+    assert source_order(by_applied) == ["hh", "linkedin"]
+    # an unknown column falls back to the default
+    assert source_order(client.get("/analytics?sort=nope").text) == ["linkedin", "hh"]
+    assert "Telegram channels" not in text
+
+
+def test_sources_show_the_period_before_and_a_source_that_went_silent(client, session):
+    week = last_week()
+    start, _ = week.bounds(None)
+    source_vacancy(
+        session,
+        models.SourceType.JOBICY,
+        models.OpportunityState.NEW,
+        start + dt.timedelta(hours=1),
+        1,
+    )
+    source_vacancy(
+        session, models.SourceType.HH, models.OpportunityState.NEW, dt.datetime.now(dt.UTC), 2
+    )
+    text = client.get("/analytics").text
+    assert source_order(text) == ["hh", "jobicy"]
+    row = text.split('data-source="jobicy"')[1].split("</tr>")[0]
+    assert '<span data-column="new">0</span>' in row
+    assert '<td class="text-end muted">1</td>' in row

@@ -7,7 +7,7 @@ This page is the base the analytics sections stand on ([#96](https://github.com/
 The sections follow the search as a funnel ([#99](https://github.com/dremdem/job-radar/issues/99)), seen in two ways:
 
 - **by the date of the event**: what happened in the period, whatever it happened to. This is **Totals**;
-- **by cohort**: what became of the things that started in the period, followed to today. These are **Vacancies of the period** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
+- **by cohort**: what became of the things that started in the period, followed to today. These are **Vacancies of the period**, **Sources** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
 
 ## Period
 
@@ -109,6 +109,39 @@ Under the funnel, where the others are: **Auto-ignored**, **Still to review**, *
 
 A vacancy is counted by its state, not by the log, so a vacancy you moved back from Interested to Ignore counts as ignored, and decisions made before the action log existed count like any other.
 
+## Sources
+
+Which sources are worth their noise ([#100](https://github.com/dremdem/job-radar/issues/100)): the vacancies of the period again, one row per source. Like [Vacancies of the period](#vacancies-of-the-period) the section counts each vacancy by where it stands now, so it is live, and its rows add up to that funnel.
+
+### Which source a vacancy belongs to
+
+A vacancy is often seen in several places. It counts for **the source that saw it first** (`source_records.first_seen_at`), so every vacancy is in exactly one row.
+
+- The LinkedIn kinds (alert mail, public search, a captured page, a LinkedIn link found elsewhere) are one source, **LinkedIn**.
+- An ATS board (Greenhouse, Lever, Ashby, Workable) is where the original posting was looked up ([ats.md](ats.md)), not what found the vacancy: it never counts as the source, whatever its date. A vacancy known only from a board is in the row **ATS board only**.
+- A vacancy with no source record (made from an hh.ru notice or a confirmation mail) is in the row **No source**.
+
+### The columns
+
+| Column | Meaning |
+|---|---|
+| New | Vacancies of the period this source saw first |
+| Before | The same number in the period before. A source that brought something then and nothing now stays in the table, greyed |
+| Repeats | Vacancies this source showed in the period after another source had: the noise. A vacancy of an earlier period seen again counts here too |
+| Auto-ign., Ignored, To review | Of New: removed by the rules, ignored by hand, still waiting |
+| Interested | Of New: Interested or Applied now |
+| Applied, % of new | Of New: Applied now, and its share of New |
+| Answered, % of applied | Applied vacancies whose application got an answer ([what an answer is](#what-an-answer-is)), and their share of Applied |
+| Interview | Applied vacancies whose application reached an interview step |
+| Score | The average score of New, vacancies without a score left out |
+| Claude % | The average match from Claude's latest finished analysis, over the vacancies that have one |
+
+A dash means there is nothing to divide by or to average.
+
+**Sorting.** Click a header: `?sort=applied` sorts both tables by that column, largest first, rows without the number last. The default is New.
+
+**Telegram channels.** Under the table, the same columns per channel (`telegram_posts.source`) for the vacancies Telegram saw first. A vacancy posted in several channels counts for the channel that posted it first. Repeats are counted per source only.
+
 ## Applications of the period
 
 What became of the applications you sent in the period. The section takes the applications dated inside the period and follows each one to today, so an answer that came after the period still counts for its application. This is why the section is live and its numbers for a past period grow as answers arrive.
@@ -189,6 +222,7 @@ Rules every chart follows:
 | `analytics/reports.py` | The registry of sections (`SECTIONS`), `build`, `build_due`, `load` |
 | `analytics/totals.py` | The Totals section |
 | `analytics/vacancies.py` | The Vacancies section (live) and the list behind each of its numbers |
+| `analytics/sources.py` | The Sources section (live): the first-seen rule, the rows per source and per Telegram channel |
 | `analytics/applications.py` | The Applications section (live) |
 | `history/sent.py` | What an application is: confirmed applications and vacancies marked applied, joined |
 | `history/answers.py` | What an answer is, and which application it belongs to |

@@ -4,7 +4,8 @@
 period that contains this day: its stored report, or a live count when there is none.
 The picker lists the current period and the stored ones of the length chosen in Settings.
 ``GET /analytics/vacancies?period=...&group=...`` lists the vacancies behind one number
-of the Vacancies section. ``funnel``, ``vacancies_context`` and ``applications_context``
+of the Vacancies section. ``?sort=<column>`` sorts the tables of the Sources section
+(``sources_context``). ``funnel``, ``vacancies_context`` and ``applications_context``
 prepare the rows and the chart of the two cohort sections.
 The numbers come from ``analytics.reports``; this module only prepares what the templates
 draw. See docs/analytics.md.
@@ -26,6 +27,7 @@ import sqlalchemy.orm as sa_orm
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
+import job_radar.analytics.sources as analytics_sources
 import job_radar.analytics.totals as analytics_totals
 import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
@@ -155,6 +157,59 @@ def vacancies_context(
     }
 
 
+@dataclasses.dataclass(frozen=True)
+class Column:
+    """A column of the Sources tables: its header, the link that sorts by it and whether
+    the tables are sorted by it now."""
+
+    key: str
+    header: str
+    href: str
+    active: bool
+
+
+DEFAULT_SORT = "new"
+
+
+def _sorted(rows: list[dict[str, t.Any]], sort: str) -> list[dict[str, t.Any]]:
+    """Largest first, rows without the number last; ties by name."""
+    return sorted(
+        rows,
+        key=lambda row: (row[sort] is None, -(row[sort] or 0), row["label"].casefold()),
+    )
+
+
+def sources_context(
+    period: analytics_periods.Period,
+    data: dict[str, t.Any],
+    before: dict[str, t.Any],
+    sort: str,
+) -> dict[str, t.Any]:
+    """What the Sources section draws: the rows of both tables sorted by the chosen
+    column, each with its New of the period before, and the sortable headers."""
+    sort = sort if sort in analytics_sources.COLUMNS else DEFAULT_SORT
+    link = f"/analytics?period={period.start.isoformat()}&sort="
+
+    def with_before(now: list[dict[str, t.Any]], was: list[dict[str, t.Any]]) -> list[dict]:
+        new_before = {row["key"]: row["new"] for row in was}
+        gone = [
+            row | {"new_before": row["new"], "gone": True}
+            for row in was
+            if row["new"] and row["key"] not in {one["key"] for one in now}
+        ]
+        rows = [row | {"new_before": new_before.get(row["key"], 0)} for row in now]
+        return _sorted(rows, sort) + sorted(gone, key=lambda row: row["label"].casefold())
+
+    return {
+        "rows": with_before(data["rows"], before["rows"]),
+        "channels": with_before(data["channels"], before["channels"]),
+        "columns": [
+            Column(key, header, f"{link}{key}#section-sources", key == sort)
+            for key, header in analytics_sources.COLUMNS.items()
+        ],
+    }
+
+
 def _chosen(session: sa_orm.Session, period: str) -> tuple[str, analytics_periods.Period, bool]:
     """The length from Settings, the period that contains the day asked for (the current
     one for a bad or future day) and whether it is the current one."""
@@ -192,7 +247,7 @@ def analytics_vacancies_page(
 
 @router.get("/analytics", response_class=fastapi_responses.HTMLResponse)
 def analytics_page(
-    request: fastapi.Request, session: web_deps.SessionDep, period: str = ""
+    request: fastapi.Request, session: web_deps.SessionDep, period: str = "", sort: str = ""
 ) -> fastapi_responses.HTMLResponse:
     length, chosen, is_current = _chosen(session, period)
     current = analytics_periods.current(length)
@@ -213,6 +268,7 @@ def analytics_page(
         "vacancies": vacancies_context(
             chosen, report.data["vacancies"], previous.data["vacancies"]
         ),
+        "sources": sources_context(chosen, report.data["sources"], previous.data["sources"], sort),
         "applications": applications_context(
             report.data["applications"], previous.data["applications"]
         ),

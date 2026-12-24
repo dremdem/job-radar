@@ -1,0 +1,40 @@
+{# Which source brought what (docs/analytics.md#sources). `sources` holds the rows of both
+   tables, sorted, and the sortable headers. #}
+{% macro table(rows, first, id) %}
+<div class="table-wrap sources-wrap"><table class="table data-table align-top mb-0 sources-table" id="{{ id }}">
+  <thead><tr>
+    <th>{{ first }}</th>
+    {% for column in sources.columns %}
+    <th class="text-end"{% if column.active %} aria-sort="descending"{% endif %}><a href="{{ column.href }}" title="Sort by this column">{{ column.header }}</a>{% if column.active %} ↓{% endif %}</th>
+    {% if column.key == "new" %}<th class="text-end" title="New in the period before">Before</th>{% endif %}
+    {% endfor %}
+  </tr></thead>
+  <tbody>
+  {% for row in rows %}
+  <tr data-source="{{ row.key }}"{% if row.gone %} class="muted"{% endif %}>
+    <td>{{ row.label }}</td>
+    {% if row.gone %}
+    <td class="text-end"><span data-column="new">0</span></td>
+    <td class="text-end muted">{{ row.new_before }}</td>
+    <td colspan="{{ sources.columns | length - 1 }}"></td>
+    {% else %}
+    {% for column in sources.columns %}
+    <td class="text-end">{% if row[column.key] is none %}<span class="muted">—</span>{% else %}<span data-column="{{ column.key }}">{{ row[column.key] }}{{ "%" if column.key.endswith("_share") or column.key == "match" else "" }}</span>{% endif %}</td>
+    {% if column.key == "new" %}<td class="text-end muted">{{ row.new_before }}</td>{% endif %}
+    {% endfor %}
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+{% if sources.rows %}
+{{ table(sources.rows, "Source", "sources-table") }}
+{% if sources.channels %}
+<h3 class="chart-title">Telegram channels</h3>
+{{ table(sources.channels, "Channel", "channels-table") }}
+{% endif %}
+<p class="small muted mt-2 mb-0">A vacancy counts for the source that saw it first; Repeats are vacancies a source showed after another one had. The numbers follow where each vacancy stands now. Click a header to sort.</p>
+{% else %}
+<p class="muted mb-0">No vacancy arrived in this period.</p>
+{% endif %}
