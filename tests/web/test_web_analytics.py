@@ -412,3 +412,56 @@ def test_sources_show_the_period_before_and_a_source_that_went_silent(client, se
     row = text.split('data-source="jobicy"')[1].split("</tr>")[0]
     assert '<span data-column="new">0</span>' in row
     assert '<td class="text-end muted">1</td>' in row
+
+
+def test_ignore_reasons_section_without_ignored_vacancies(client):
+    text = client.get("/analytics").text
+    assert 'id="section-ignore_reasons"' in text
+    assert "No vacancy of this period is ignored." in text
+    assert "Your decisions against Claude" not in text
+
+
+def test_ignore_reasons_section_shows_the_groups_and_the_disagreements(client, session):
+    now = dt.datetime.now(dt.UTC)
+    company = dedup.get_or_create_company(session, "Acme")
+
+    def add(title: str, state: models.OpportunityState, **fields) -> models.Opportunity:
+        opportunity = models.Opportunity(
+            title=title, company=company, state=state, created_at=now, **fields
+        )
+        session.add(opportunity)
+        session.flush()
+        return opportunity
+
+    add("Auto one", models.OpportunityState.AUTO_IGNORE, auto_ignore_reason="country: India (Pune)")
+    add("Auto two", models.OpportunityState.AUTO_IGNORE, auto_ignore_reason="country: India (Goa)")
+    by_hand = add("By hand", models.OpportunityState.IGNORE)
+    session.add(
+        models.OpportunityNote(
+            opportunity_id=by_hand.id,
+            company_id=company.id,
+            kind=models.NoteKind.STACK,
+            detail="Java",
+        )
+    )
+    liked = add("Liked anyway", models.OpportunityState.APPLIED)
+    session.add(
+        models.ClaudeAnalysis(
+            opportunity_id=liked.id,
+            state="done",
+            model="test",
+            prompt_version="1",
+            result={"verdict": "skip", "ignore_reason": {"kind": "salary", "detail": ""}},
+        )
+    )
+    session.commit()
+    text = client.get("/analytics").text
+    assert '<span data-reasons="total">3</span>' in text
+    assert re.findall(r'data-reason="([^"]+)"', text) == ["location", "stack"]
+    location = text.split('data-reason="location"')[1].split("</tr>")[0]
+    assert '<span data-column="share">67%</span>' in location
+    assert "India" in location and "· 2" in location
+    assert '<span data-origin="rule">2</span> by a rule' in text
+    assert '<div class="stat-value" data-disagree="applied_after_skip">1</div>' in text
+    assert f'<a href="/opportunities/{liked.id}">Liked anyway</a>' in text
+    assert '<div class="stat-value" data-disagree="ignored_after_apply">0</div>' in text
