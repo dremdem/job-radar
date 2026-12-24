@@ -5,8 +5,9 @@ sent in a period.
 a vacancy marked applied or from both (``history.sent``), and asks ``history.answers``
 what each got back: how many were answered, reached an interview step, were rejected or
 still wait, how long the first answer took (median and a histogram) and one row per
-application for the table. The outcome of an application keeps changing after its period
-is over, so the section is live: counted from the data as it is now and never stored.
+application for the table; ``by_cv`` counts them by the CV that went out. The outcome of
+an application keeps changing after its period is over, so the section is live: counted
+from the data as it is now and never stored.
 See docs/analytics.md#applications-of-the-period.
 
 Usage:
@@ -48,6 +49,7 @@ def _row(
         "opportunity_id": sent.opportunity_id,
         "role": sent.role,
         "known_from": sent.known_from,
+        "cv": sent.cv,
         "applied": analytics_periods.local_day(sent.at, tz).isoformat(),
         "first_kind": first.kind if first else None,
         "first_at": analytics_periods.local_day(first.at, tz).isoformat() if first else None,
@@ -86,5 +88,30 @@ def build(
         "median_days": statistics.median(days) if days else None,
         "timed": len(days),
         "histogram": [[label, per_bucket[label]] for label, _ in BUCKETS],
+        "by_cv": by_cv(rows),
         "rows": rows,
     }
+
+
+def by_cv(rows: list[dict[str, t.Any]]) -> list[dict[str, t.Any]]:
+    """The applications counted by the CV sent: one row per CV on record, most
+    applications first, then the ones without a record (``cv`` is ``None``). Empty when
+    no application has a CV on record: there is nothing to tell apart."""
+    names = sorted({row["cv"] for row in rows if row.get("cv")})
+    if not names:
+        return []
+    found = []
+    for name in [*names, None]:
+        own = [row for row in rows if row.get("cv") == name]
+        if not own:
+            continue
+        found.append(
+            {
+                "cv": name,
+                "sent": len(own),
+                "answered": sum(row["first_kind"] is not None for row in own),
+                "interview": sum(row["interview"] for row in own),
+            }
+        )
+    # the known ones by size, unknown stays last
+    return sorted(found, key=lambda one: (one["cv"] is None, -one["sent"], one["cv"] or ""))

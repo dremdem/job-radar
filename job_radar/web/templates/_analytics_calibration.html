@@ -25,6 +25,7 @@
   </div>
   {% endfor %}
 </div>
+{% if data.other_cv %}<p class="small muted mt-2 mb-0" id="calibration-other-cv">{{ data.other_cv }} application{{ "" if data.other_cv == 1 else "s" }} left out of Claude's two tables: analysed with another CV than the one that went out.</p>{% endif %}
 {% else %}
 <p class="muted mb-0" id="calibration-none">No application old enough to count was sent up to the end of this period.</p>
 {% endif %}

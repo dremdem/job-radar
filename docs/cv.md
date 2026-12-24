@@ -103,7 +103,11 @@ Job Radar never sends a CV: you do, outside it. What it does is remember which o
 
 With two or more CVs the card of an applied vacancy shows **CV sent** at the top of its history, with the version recorded, and lets you correct it: pick another CV or *unknown*. A correction keeps no version, because nothing says which edition it was. The other applied vacancies of the company, and the *applied* lines of the company history that belong to a vacancy, show their CV the same way (`CV: backend`). A recorded CV whose file is gone stays in the record under its name.
 
-The analytics per variant is the next step of [#108](https://github.com/dremdem/job-radar/issues/108).
+What the record is for:
+
+- [Which CV gets answers](analytics.md#which-cv-gets-answers) on the Analytics page counts the applications by the CV sent, with what came back.
+- [Applications of the period](analytics.md#by-the-cv-sent) shows the CV of each application.
+- [Do the scores predict the answer](analytics.md#what-is-counted) takes Claude's match from the analysis that read the CV sent.
 
 ## Code
 

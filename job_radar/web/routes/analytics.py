@@ -36,6 +36,7 @@ import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.calibration as analytics_calibration
 import job_radar.analytics.cv as analytics_cv
 import job_radar.analytics.cv_advice as analytics_cv_advice
+import job_radar.analytics.cv_variants as analytics_cv_variants
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.learning as analytics_learning
@@ -690,6 +691,10 @@ def analytics_page(
         "calibration": {
             "ripe_days": analytics_calibration.RIPE_DAYS,
             "min_band": analytics_calibration.MIN_BAND,
+        },
+        "cv_variants": {
+            "ripe_days": analytics_cv_variants.RIPE_DAYS,
+            "min_applications": analytics_cv_variants.MIN_APPLICATIONS,
         },
         "cv_advice": cv_advice_context(request, session, chosen, is_current),
         "cv": {

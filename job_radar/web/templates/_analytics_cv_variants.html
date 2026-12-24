@@ -1,0 +1,27 @@
+{# Which CV gets answers: applications by the CV that went out with each
+   (docs/analytics.md#which-cv-gets-answers). `data` is the section; `cv_variants` holds
+   the limits it was counted with. #}
+{% macro share(row, column) %}{% if row.enough %}{{ row[column ~ "_share"] }}%{% else %}<span class="muted">—</span>{% endif %}{% endmacro %}
+{% macro line(row, label) %}
+<tr data-cv="{{ row.cv or '' }}"{% if not row.enough %} title="Not enough data: fewer than {{ cv_variants.min_applications }} applications"{% endif %}>
+  <td>{{ label }}</td>
+  <td class="text-end">{{ row.applications }}</td>
+  <td class="text-end">{{ row.answered }} <span class="calibration-share" data-column="answered">{{ share(row, "answered") }}</span></td>
+  <td class="text-end">{{ row.interview }} <span class="calibration-share" data-column="interview">{{ share(row, "interview") }}</span></td>
+</tr>
+{% endmacro %}
+{% if data.rows %}
+<p class="small muted mb-2"><span data-cv-variants="sent">{{ data.sent }}</span> application{{ "" if data.sent == 1 else "s" }} sent up to the end of this period, all periods together{% if data.young %}, without {{ data.young }} younger than {{ cv_variants.ripe_days }} days{% endif %}. A CV needs {{ cv_variants.min_applications }} applications for a share, and under two times is not called a difference. A count, not an experiment: the CVs go to different roles.</p>
+<div class="table-wrap sources-wrap cv-variants"><table class="table data-table mb-0 sources-table">
+  <thead><tr><th>CV sent</th><th class="text-end">Applications</th><th class="text-end" title="Got any answer">Answered</th><th class="text-end" title="Reached an interview step">Interview</th></tr></thead>
+  <tbody>
+  {% for row in data.rows %}{{ line(row, row.cv) }}{% endfor %}
+  {% if data.unknown.applications %}{{ line(data.unknown, "unknown") }}{% endif %}
+  </tbody>
+</table></div>
+<p class="small mt-1 mb-0{% if data.differs is none %} muted{% endif %}" data-reading="cv-variants">{{ data.reading }}</p>
+{% elif data.recorded %}
+<p class="muted mb-0" id="cv-variants-young">{{ data.recorded }} application{{ " has its CV" if data.recorded == 1 else "s have their CV" }} on record, none of them older than {{ cv_variants.ripe_days }} days yet.</p>
+{% else %}
+<p class="muted mb-0" id="cv-variants-none">No application has its CV on record yet. Marking a vacancy applied records the CV it went out with; with several CVs this section then compares them. Details: docs/cv.md#what-went-out-with-an-application.</p>
+{% endif %}

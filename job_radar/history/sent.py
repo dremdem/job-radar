@@ -77,6 +77,12 @@ class Sent:
         return self.application.opportunity_id if self.application else None
 
     @property
+    def cv(self) -> str | None:
+        """The CV that went out with it, when the vacancy marked applied has one on
+        record (docs/cv.md#what-went-out-with-an-application); ``None``: unknown."""
+        return self.opportunity.cv_sent if self.opportunity is not None else None
+
+    @property
     def role(self) -> str:
         if self.application is not None and self.application.role:
             return self.application.role

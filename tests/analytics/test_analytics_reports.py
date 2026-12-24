@@ -133,7 +133,7 @@ def test_load_counts_the_current_period_live(session):
 
 def test_load_as_the_period_before_leaves_out_what_needs_no_period_before(session):
     own = {section.key for section in analytics_reports.SECTIONS if section.self_contained}
-    assert own == {"calibration", "titles", "technologies", "cv"}
+    assert own == {"calibration", "cv_variants", "titles", "technologies", "cv"}
     every = {section.key for section in analytics_reports.SECTIONS}
 
     report = analytics_reports.load(session, LAST_WEEK, now=NOW, tz=dt.UTC, before=True)

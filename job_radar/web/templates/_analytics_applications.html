@@ -29,11 +29,21 @@
 <h3 class="chart-title">Days to the first answer</h3>
 {{ charts.bars(applications.chart, "Days to the first answer", "applications", "Days") }}
 {% endif %}
+{% if data.by_cv %}
+<h3 class="chart-title">By the CV sent</h3>
+<div class="table-wrap sources-wrap cv-variants"><table class="table data-table mb-0 sources-table" id="applications-by-cv">
+  <thead><tr><th>CV sent</th><th class="text-end">Sent</th><th class="text-end">Answered</th><th class="text-end">Interview</th></tr></thead>
+  <tbody>
+  {% for one in data.by_cv %}<tr data-cv="{{ one.cv or '' }}"><td>{{ one.cv or "unknown" }}</td><td class="text-end">{{ one.sent }}</td><td class="text-end">{{ one.answered }}</td><td class="text-end">{{ one.interview }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
 {% if data.rows %}
 <details class="mt-2"{% if data.rows | length <= 15 %} open{% endif %}>
   <summary class="chart-title">The {{ data.sent }} application{{ "" if data.sent == 1 else "s" }}</summary>
   <div class="table-wrap"><table class="table data-table align-top mb-0">
-    <thead><tr><th>Applied</th><th>Company</th><th>Role</th><th title="A confirmation (mail), the vacancy marked applied (queue), or both">Known from</th><th>First answer</th><th class="text-end">Days</th><th>Now</th></tr></thead>
+    <thead><tr><th>Applied</th><th>Company</th><th>Role</th><th title="A confirmation (mail), the vacancy marked applied (queue), or both">Known from</th>{% if data.by_cv %}<th title="The CV that went out with the application, when it is on record">CV</th>{% endif %}<th>First answer</th><th class="text-end">Days</th><th>Now</th></tr></thead>
     <tbody>
     {% for row in data.rows %}
     <tr>
@@ -41,6 +51,7 @@
       <td><a href="/applications?company={{ row.company | urlencode }}">{{ row.company }}</a></td>
       <td>{% if row.opportunity_id %}<a href="/opportunities/{{ row.opportunity_id }}">{{ row.role or "open the vacancy" }}</a>{% else %}{{ row.role or "—" }}{% endif %}</td>
       <td class="text-nowrap muted">{{ row.known_from }}</td>
+      {% if data.by_cv %}<td class="text-nowrap">{{ row.cv or "" }}</td>{% endif %}
       <td class="text-nowrap">{% if row.first_kind %}{{ row.first_kind }} · {{ row.first_at }}{% else %}<span class="muted">none</span>{% endif %}</td>
       <td class="text-end">{% if row.days is not none %}{{ row.days }}{% elif row.first_kind %}<span class="muted" title="The day you applied is not known: hh.ru sends nothing when you apply, and the vacancy was not marked applied by you">?</span>{% endif %}</td>
       <td>{% if row.rejected %}<span class="pill pill-rejected">rejected</span>{% elif row.interview %}<span class="pill pill-interview">interview</span>{% elif row.first_kind %}<span class="pill pill-applied">replied</span>{% elif row.waiting_days is not none and row.waiting_days > applications.waiting_days %}<span class="item-warn">waiting {{ row.waiting_days }} days</span>{% else %}<span class="muted">waiting {{ row.waiting_days }} days</span>{% endif %}</td>
