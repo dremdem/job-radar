@@ -4,7 +4,8 @@ Commands: ``db upgrade`` and the duplicate merges, ``serve`` for the web UI, ``s
 one source or all of them, ``import ...`` for single import steps over mail already in the
 database, ``ats ...`` for original postings on employer boards (docs/ats.md), ``gmail auth`` for the
 one-time read-only consent, ``analyze`` for the local
-model, ``analytics build`` for the stored reports (docs/analytics.md) and ``demo`` for
+model, ``analytics build`` for the stored reports (docs/analytics.md), ``skills backfill``
+for the skills every description names (docs/skills.md#mentions) and ``demo`` for
 sample data. The commands are thin: the work is done in
 ``pipeline`` and the source modules. See docs/usage.md.
 
@@ -26,6 +27,7 @@ import job_radar.db as db
 import job_radar.demo as jr_demo
 import job_radar.jobs.pipeline as jobs_pipeline
 import job_radar.models as models
+import job_radar.scoring.skills as scoring_skills
 
 app = typer.Typer(help="Job Radar: local-first job opportunity review.", no_args_is_help=True)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
@@ -38,6 +40,8 @@ ats_app = typer.Typer(help="Original postings on employer ATS boards.", no_args_
 app.add_typer(ats_app, name="ats")
 analytics_app = typer.Typer(help="Analytics reports.", no_args_is_help=True)
 app.add_typer(analytics_app, name="analytics")
+skills_app = typer.Typer(help="The dictionary of skills.", no_args_is_help=True)
+app.add_typer(skills_app, name="skills")
 
 
 @db_app.command("upgrade")
@@ -204,6 +208,37 @@ def analytics_build(
             typer.echo(f"Stored: {chosen.label}.")
         else:
             typer.echo(f"{chosen.label} is already stored; --rebuild replaces it.")
+
+    _session_run(run)
+
+
+# How many descriptions `skills backfill` reads between two lines of progress.
+SKILLS_BATCH = 500
+
+
+@skills_app.command("backfill")
+def skills_backfill(
+    everything: t.Annotated[
+        bool, typer.Option("--all", help="Read every stored description again.")
+    ] = False,
+) -> None:
+    """Store which skills of the dictionary every stored description names
+    (docs/skills.md#mentions). Safe to stop: the next run goes on where this one was."""
+
+    def run(session: sa_orm.Session, _settings: config.Settings) -> None:
+        snapshots = mentions = 0
+        stats = scoring_skills.store_pending(session, limit=SKILLS_BATCH, everything=everything)
+        while stats.snapshots:
+            snapshots += stats.snapshots
+            mentions += stats.mentions
+            typer.echo(f"{snapshots} descriptions read, {stats.left} left")
+            if not stats.left:
+                break
+            stats = scoring_skills.store_pending(session, limit=SKILLS_BATCH)
+        if snapshots:
+            typer.echo(f"Stored {mentions} mentions of {snapshots} descriptions.")
+        else:
+            typer.echo("Up to date: every description is read with this dictionary.")
 
     _session_run(run)
 

@@ -3,6 +3,7 @@ real wording and nothing in look-alikes, and the stack catalogue built from it i
 the gap checks always had (docs/skills.md#the-dictionary).
 """
 
+import paths
 import pytest
 
 import job_radar.profile.skills as profile_skills
@@ -148,6 +149,35 @@ def test_real_wording_is_found(text, found):
 )
 def test_look_alikes_are_not_found(text):
     assert names(text) == []
+
+
+@pytest.mark.parametrize(
+    ("pattern", "expected"),
+    [
+        (profile_skills.word_pattern("Kafka"), {"kafka"}),
+        # the longest piece that must be there
+        (r"\bSpring\s+Boot\b", {"spring"}),
+        (r"Postgres(?:QL)?", {"postgres"}),
+        (r"(?i:\bgolang\b)|\bGo\b", {"golang", "go"}),
+        # one of the branches can be anything, or the piece is one letter
+        (r"\bfoo\b|\d+", None),
+        (r"(?<!\w)C(?=\+\+)", None),
+        (r"\w+", None),
+    ],
+)
+def test_anchors_are_pieces_every_match_contains(pattern, expected):
+    assert profile_skills.anchors(pattern) == expected
+
+
+def test_the_anchors_of_the_dictionary_hide_no_match():
+    text = (paths.FIXTURES / "remoteok" / "api.json").read_text()
+    lowered = text.lower()
+    with_anchors = [skill for skill in profile_skills.DICTIONARY if skill.anchors]
+    # nearly every entry has them: without, each description costs every pattern
+    assert len(with_anchors) > len(profile_skills.DICTIONARY) * 0.95
+    for skill in with_anchors:
+        assert skill.possible(lowered) or not skill.search(text), skill.name
+    assert not profile_skills.by_name("Kafka").possible("we use rabbitmq")
 
 
 def test_mentions_come_in_the_order_of_the_text_and_once():

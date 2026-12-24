@@ -133,3 +133,33 @@ def test_analytics_is_the_last_step_and_stores_finished_periods(tmp_path, engine
         (snapshot,) = session.scalars(sa.select(models.QueueSnapshot)).all()
         assert snapshot.day == analytics_periods.local_day(dt.datetime.now(dt.UTC))
         assert snapshot.counts["new"] == 1
+
+
+def test_sync_stores_the_skills_of_new_descriptions(tmp_path, database_url, engine, monkeypatch):
+    """The Skills step writes down what the descriptions name, a limited number per sync
+    (docs/skills.md#mentions)."""
+    import ai_analysis_fakes
+    import sqlalchemy as sa
+
+    import job_radar.db as db
+    import job_radar.models as models
+
+    with db.make_session_factory(engine)() as session:
+        for n in range(3):
+            ai_analysis_fakes.add_vacancy(session, title=f"Dev {n}", text="Python and Kafka.")
+    monkeypatch.setattr(jobs_pipeline, "SKILLS_PER_SYNC", 2)
+    quiet = {"hackernews": False, "remoteok": False, "jobicy": False, "boards": False}
+    config_ = settings(tmp_path, database_url, gmail_client_secret=tmp_path / "none.json", **quiet)
+
+    def step(steps: list[jobs_pipeline.Step]) -> jobs_pipeline.Step:
+        return next(s for s in steps if s.key == "skills")
+
+    first = step(jobs_pipeline.run_sync(config_, lambda _line: None))
+    assert first.state == "done"
+    assert first.summary == "read 2 descriptions, 4 mentions, 1 left for the next run"
+    assert step(jobs_pipeline.run_sync(config_, lambda _line: None)).summary == (
+        "read 1 descriptions, 2 mentions"
+    )
+    assert step(jobs_pipeline.run_sync(config_, lambda _line: None)).summary == "up to date"
+    with db.make_session_factory(engine)() as session:
+        assert session.scalar(sa.select(sa.func.count()).select_from(models.OpportunitySkill)) == 6

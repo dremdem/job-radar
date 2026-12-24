@@ -120,6 +120,7 @@ def merge_opportunities(
         models.OpportunityNote,
         models.TelegramPost,
         models.DescriptionAnalysis,
+        models.OpportunitySkill,
         models.ClaudeAnalysis,
         models.ClaudeMessage,
         models.CompanyEvent,

@@ -5,9 +5,14 @@ A ``Skill`` has a canonical name, a pattern that finds it in a text (built from 
 and its aliases unless the file gives one), a category of ``CATEGORIES``, an optional
 parent (FastAPI -> Python) and the ``gap`` mark of the entries the stack check asks
 about. ``DICTIONARY`` is the whole file in its order, ``by_name`` finds an entry by its
-name or alias, ``mentioned`` lists the entries a text mentions. ``load`` refuses a file
-with a duplicate name, an unknown category or parent, or a pattern that does not
-compile, so a bad edit fails the tests and not a sync.
+name or alias, ``mentioned`` lists the entries a text mentions, ``VERSION`` changes with
+every edit of the file. ``load`` refuses a file with a duplicate name, an unknown
+category or parent, or a pattern that does not compile, so a bad edit fails the tests
+and not a sync.
+
+Looking for three hundred patterns in a description is slow, so every entry also has
+``anchors``: plain pieces of text read from its pattern, one of which a matching text
+must contain. ``Skill.possible`` checks them first.
 
 The dictionary describes the market; what the user knows is the profile
 (``profile.stack``), whose catalogue is the ``gap`` entries of this one. See
@@ -17,10 +22,14 @@ Usage:
     import job_radar.profile.skills as profile_skills
 """
 
+import collections.abc as cabc
 import dataclasses
 import functools
+import hashlib
 import pathlib
 import re
+import re._constants as re_constants
+import re._parser as re_parser
 import typing as t
 
 import yaml
@@ -74,6 +83,18 @@ class Skill:
     def regex(self) -> re.Pattern[str]:
         return re.compile(self.pattern, 0 if self.case else re.IGNORECASE)
 
+    @functools.cached_property
+    def anchors(self) -> frozenset[str] | None:
+        """Lower-case pieces one of which every text the pattern matches contains;
+        ``None`` when the pattern does not tell."""
+        return anchors(self.pattern)
+
+    def possible(self, lowered: str) -> bool:
+        """Whether a text, given in lower case, can match at all. A plain look for the
+        anchors: tens of times cheaper than the pattern, and most entries are not in
+        most texts."""
+        return self.anchors is None or any(anchor in lowered for anchor in self.anchors)
+
     def search(self, text: str) -> re.Match[str] | None:
         return self.regex.search(text)
 
@@ -88,6 +109,48 @@ def word_pattern(*names: str) -> str:
     words = [re.escape(name).replace(r"\ ", r"\s+") for name in names]
     body = words[0] if len(words) == 1 else f"(?:{'|'.join(words)})"
     return rf"(?<![\w.]){body}(?![\w#+])"
+
+
+# An anchor shorter than this is in nearly every text and saves nothing.
+ANCHOR_MIN = 2
+
+
+def _needed(items: cabc.Iterable[tuple[t.Any, t.Any]]) -> frozenset[str] | None:
+    """The anchors of a parsed sequence: of its parts that must be there (a run of
+    literal characters, a group, an alternation whose every branch has anchors), the one
+    whose shortest piece is the longest."""
+    found: list[frozenset[str]] = []
+    run = ""
+    for op, value in [*items, (None, None)]:
+        if op is re_constants.LITERAL:
+            run += chr(value).lower()
+            continue
+        if run:
+            found.append(frozenset({run}))
+            run = ""
+        inner: frozenset[str] | None = None
+        if op is re_constants.SUBPATTERN:
+            inner = _needed(value[3])
+        elif op in (re_constants.MAX_REPEAT, re_constants.MIN_REPEAT) and value[0] >= 1:
+            inner = _needed(value[2])
+        elif op is re_constants.BRANCH:
+            branches = [_needed(branch) for branch in value[1]]
+            if all(branch is not None for branch in branches):
+                inner = frozenset().union(*branches)
+        if inner:
+            found.append(inner)
+    best = max(found, key=lambda pieces: min(map(len, pieces)), default=None)
+    return best if best and min(map(len, best)) >= ANCHOR_MIN else None
+
+
+def anchors(pattern: str) -> frozenset[str] | None:
+    """Lower-case pieces one of which is in every text the pattern matches, read from
+    the pattern itself; ``None`` when it has no such piece. Only what must be matched
+    counts: lookarounds, optional parts and character classes give nothing."""
+    try:
+        return _needed(re_parser.parse(pattern))
+    except (re.error, AttributeError, TypeError, IndexError, ValueError):
+        return None
 
 
 def _skill(category: str, raw: t.Any) -> Skill:
@@ -139,6 +202,8 @@ def load(path: pathlib.Path = PATH) -> list[Skill]:
 
 
 DICTIONARY: list[Skill] = load()
+# Changes with every edit of the file: what was read with another version is read again.
+VERSION = hashlib.sha256(PATH.read_bytes()).hexdigest()[:12]
 _BY_NAME = {name.lower(): skill for skill in DICTIONARY for name in (skill.name, *skill.aliases)}
 
 
@@ -149,9 +214,10 @@ def by_name(name: str) -> Skill | None:
 
 def mentioned(text: str, skills: list[Skill] | None = None) -> list[Skill]:
     """The entries the text mentions, in the order of their first mention."""
+    lowered = text.lower()
     found = [
         (match.start(), n, skill)
         for n, skill in enumerate(DICTIONARY if skills is None else skills)
-        if (match := skill.search(text))
+        if skill.possible(lowered) and (match := skill.search(text))
     ]
     return [skill for _, _, skill in sorted(found, key=lambda item: item[:2])]
