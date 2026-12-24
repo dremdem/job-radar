@@ -11,6 +11,7 @@ import fastapi
 import sqlalchemy.orm as sa_orm
 
 import job_radar.config as config
+import job_radar.jobs.advice_job as jobs_advice_job
 import job_radar.jobs.description_job as jobs_description_job
 import job_radar.jobs.sync_job as jobs_sync_job
 
@@ -37,6 +38,7 @@ def _from_state(name: str) -> cabc.Callable[[fastapi.Request], t.Any]:
 SettingsDep = t.Annotated[config.Settings, fastapi.Depends(_from_state("settings"))]
 SyncJobDep = t.Annotated[jobs_sync_job.SyncJob, fastapi.Depends(_from_state("sync_job"))]
 SyncRunnerDep = t.Annotated[jobs_sync_job.Runner, fastapi.Depends(_from_state("sync_runner"))]
+AdviceJobDep = t.Annotated[jobs_advice_job.AdviceJob, fastapi.Depends(_from_state("advice_job"))]
 DescriptionJobDep = t.Annotated[
     jobs_description_job.DescriptionJob, fastapi.Depends(_from_state("description_job"))
 ]

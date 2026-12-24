@@ -6,6 +6,7 @@ Job Radar reads one CV: the Markdown file named by `JOB_RADAR_CV_PATH` in `.env`
 |---|---|
 | Claude's analysis of a vacancy | The match, the gaps and the keywords ([claude.md](claude.md#what-claude-gets)) |
 | Claude's conclusion on what to learn | What in the CV backs a recommendation up ([analytics.md](analytics.md#the-conclusion-by-claude)) |
+| Claude's advice on the CV | What to reword, add, move or shorten, once per analytics period and on demand ([analytics.md](analytics.md#the-advice-by-claude)) |
 | The check on the Profile page | This page: no model, only code |
 | The analytics section **Your CV against the market** | What the vacancies of a period ask for and the CV does not name ([analytics.md](analytics.md#your-cv-against-the-market)) |
 
@@ -31,6 +32,8 @@ How each rule reads the file:
 - The **experience** is everything from an experience heading to the next heading of another kind, or to a Markdown heading of its own level or above: `## Projects` after `## Experience` ends it, a job under `###` does not. In a CV without an experience heading the whole file is read as one. Its **bullets** are the list items (`-`, `*`, `+`, `•`), a wrapped item taken as one line.
 - A **date range** of the experience is two dates with a dash or "to" between them: a year, or a month and a year, or a month as a number and a year (`03/2021`); the second one may be "present", "now", "current" or "н.в.". The education is left out: it usually has years only, and that is no second way of writing dates.
 - A **number** is a digit that does not belong to a name: `40%`, `6 minutes`, `$2M`, `3x`, but not `S3`, `EC2` or `k8s`. `Python 3` does count; the rule is a rough reading, which is why it lists the bullets instead of scoring them.
+
+When Claude has written advice on the CV, the block links to the latest one and says whether the file has changed since.
 
 ## Against the profile
 

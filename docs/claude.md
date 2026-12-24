@@ -22,7 +22,7 @@ The local model (docs/ai.md) sorts every vacancy cheaply. For the few vacancies 
 
 Nothing from Gmail, company history or other vacancies is sent. The vacancy text and your CV go to Anthropic, as in any Claude conversation.
 
-Claude is also asked once per finished analytics period for a conclusion on what to learn, from the numbers of the period, your profile and your CV, without any vacancy text ([analytics.md](analytics.md#the-conclusion-by-claude)).
+Claude is also asked once per finished analytics period for a conclusion on what to learn, from the numbers of the period, your profile and your CV, without any vacancy text ([analytics.md](analytics.md#the-conclusion-by-claude)). The same step asks for advice on the CV itself, from the CV, the profile and the numbers of the period, again without any vacancy text; a button on the Analytics page asks for it at any time ([analytics.md](analytics.md#the-advice-by-claude)).
 
 ## What comes back
 

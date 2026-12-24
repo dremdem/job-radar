@@ -128,14 +128,14 @@ def skills_level(
 
 @router.get("/profile", response_class=fastapi_responses.HTMLResponse)
 def profile_page(
-    settings: web_deps.SettingsDep, request: fastapi.Request
+    settings: web_deps.SettingsDep, request: fastapi.Request, session: web_deps.SessionDep
 ) -> fastapi_responses.HTMLResponse:
     profile = profile_stack.load_profile(settings.profile) or profile_stack.Profile()
     context = {
         "profile": dataclasses.asdict(profile),
         "lists": profile_stack.LISTS,
         "path": settings.profile,
-        "cv": web_context.cv_context(settings),
+        "cv": web_context.cv_context(settings, session),
     }
     context["message"] = None
     return web_templating.templates.TemplateResponse(request, "profile.html", context)
@@ -175,7 +175,7 @@ def save_profile_page(
         "profile": dataclasses.asdict(profile),
         "lists": profile_stack.LISTS,
         "path": settings.profile,
-        "cv": web_context.cv_context(settings),
+        "cv": web_context.cv_context(settings, session),
     }
     context["message"] = message
     return web_templating.templates.TemplateResponse(request, "profile.html", context)

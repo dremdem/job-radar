@@ -6,7 +6,8 @@ is now (``profile.cv``), and returns: how many of the ``TOP`` most asked technol
 CV names; what is asked and not named, split into what the profile calls known (the easy
 fix), the technologies it does not, and the practices, soft skills and domains; the
 ``cv_keywords`` of Claude's analyses of the period's vacancies that the CV lacks
-(``keywords``); and the technologies the CV names that the period hardly asks for. A
+(``analyses`` reads them, ``keywords`` counts them); and the technologies the CV names
+that the period hardly asks for. A
 blocker of the profile is never listed as missing. No model is asked. The section is
 live and compares nothing with the period before: the CV is read as it is now. See
 docs/analytics.md#your-cv-against-the-market.
@@ -16,6 +17,7 @@ Usage:
 """
 
 import collections
+import collections.abc as cabc
 import datetime as dt
 import typing as t
 
@@ -44,15 +46,16 @@ RARE_SHARE = 2.0
 KNOWN = "known"
 BLOCKER = "blocker"
 
+# Reads the names of one analysis result.
+Read = cabc.Callable[[dict[str, t.Any]], cabc.Iterable[t.Any]]
 
-def keywords(
+
+def analyses(
     session: sa_orm.Session, start: dt.datetime, end: dt.datetime
-) -> tuple[int, collections.Counter[str]]:
-    """How many vacancies that arrived from ``start`` to ``end`` have a finished analysis
-    by Claude, and in how many of them each of its ``cv_keywords`` stands. The latest
-    analysis speaks for a vacancy; a keyword the dictionary has goes under the name of
-    its entry, another one as it was written most often."""
-    latest: dict[int, list[str]] = {}
+) -> list[dict[str, t.Any]]:
+    """The results of Claude's finished analyses of the vacancies that arrived from
+    ``start`` to ``end``, one per vacancy: the latest one speaks for it."""
+    latest: dict[int, dict[str, t.Any]] = {}
     for opportunity_id, result in session.execute(
         sa.select(models.ClaudeAnalysis.opportunity_id, models.ClaudeAnalysis.result)
         .join(models.Opportunity, models.Opportunity.id == models.ClaudeAnalysis.opportunity_id)
@@ -63,20 +66,35 @@ def keywords(
         )
         .order_by(models.ClaudeAnalysis.id)
     ):
-        found = result.get("cv_keywords") if isinstance(result, dict) else None
-        latest[opportunity_id] = [str(one).strip() for one in found or [] if str(one).strip()]
+        latest[opportunity_id] = result if isinstance(result, dict) else {}
+    return list(latest.values())
+
+
+def named(results: list[dict[str, t.Any]], read: Read) -> collections.Counter[str]:
+    """In how many analyses each name stands, ``read`` giving the names of one. A name
+    the dictionary has goes under the name of its entry, another one as it was written
+    most often."""
     counts: collections.Counter[str] = collections.Counter()
     spelled: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
-    for found in latest.values():
+    for result in results:
         keys = set()
-        for keyword in found:
-            skill = profile_skills.by_name(keyword)
-            key = skill.name.casefold() if skill else keyword.casefold()
-            spelled[key][skill.name if skill else keyword] += 1
+        for name in read(result):
+            name = str(name).strip()
+            if not name:
+                continue
+            skill = profile_skills.by_name(name)
+            key = skill.name.casefold() if skill else name.casefold()
+            spelled[key][skill.name if skill else name] += 1
             keys.add(key)
         counts.update(keys)
-    named = {key: spelled[key].most_common(1)[0][0] for key in counts}
-    return len(latest), collections.Counter({named[key]: count for key, count in counts.items()})
+    return collections.Counter(
+        {spelled[key].most_common(1)[0][0]: count for key, count in counts.items()}
+    )
+
+
+def keywords(results: list[dict[str, t.Any]]) -> collections.Counter[str]:
+    """In how many analyses each of the ``cv_keywords`` stands."""
+    return named(results, lambda result: result.get("cv_keywords") or [])
 
 
 def build(
@@ -114,8 +132,11 @@ def build(
     other = [listed(row) for row in missing if not row["technology"] and row["level"] != KNOWN]
     blockers = sum(1 for row in missing if row["technology"] and row["level"] == BLOCKER)
 
-    analysed, counted = keywords(session, *period.bounds(tz))
-    frequent = [(keyword, count) for keyword, count in counted.items() if count >= KEYWORD_MIN]
+    results = analyses(session, *period.bounds(tz))
+    analysed = len(results)
+    frequent = [
+        (keyword, count) for keyword, count in keywords(results).items() if count >= KEYWORD_MIN
+    ]
     frequent.sort(key=lambda item: (-item[1], item[0].casefold()))
     absent = [
         {

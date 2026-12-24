@@ -5,15 +5,23 @@ in Settings changes the picker (docs/analytics.md).
 
 import datetime as dt
 import re
+import threading
 
+import claude_fakes
+import fastapi.testclient as fastapi_testclient
+import pytest
 import sqlalchemy as sa
 
+import job_radar.ai.claude.runner as claude_runner
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
+import job_radar.config as config
 import job_radar.dedup as dedup
 import job_radar.demo as jr_demo
 import job_radar.models as models
+import job_radar.profile.cv as profile_cv
+import job_radar.web.app as web_app
 import job_radar.web.routes.analytics as routes_analytics
 
 
@@ -1078,3 +1086,167 @@ def test_cv_section_follows_the_file(client, session, cv_path, profile_path):
     cv_path.write_text(CV + "\nRedis as a cache.\n")
     section = client.get("/analytics").text.split('id="section-cv"')[1]
     assert 'id="cv-easy"' not in section and 'id="cv-easy-none"' in section
+
+
+CV_ADVICE = {
+    "summary": "The CV hides Redis.",
+    "changes": [
+        {
+            "kind": "add",
+            "where": "Skills",
+            "quote": "Redis",
+            "advice": "Add Redis to the skills.",
+            "reason": "All three vacancies require it.",
+        },
+        {
+            "kind": "reword",
+            "where": "Summary",
+            "quote": "Python developer: FastAPI and Postgres.",
+            "advice": "Python developer: FastAPI and PostgreSQL.",
+            "reason": "The vacancies write PostgreSQL.",
+        },
+        {
+            "kind": "shorten",
+            "where": "",
+            "quote": "Led twelve people.",
+            "advice": "x",
+            "reason": "",
+        },
+    ],
+}
+
+
+class Gated(claude_fakes.FakeRunner):
+    """A fake Claude that answers only once the test opens the gate."""
+
+    def __init__(self, replies):
+        super().__init__(replies)
+        self.gate = threading.Event()
+
+    def run(self, prompt, **options):
+        self.gate.wait(5)
+        return super().run(prompt, **options)
+
+
+@pytest.fixture
+def asking(engine, database_url, tmp_path):
+    """The web client of an app that has a (fake) Claude to ask, and that Claude."""
+    runner = Gated([])
+    settings = config.Settings(
+        database_url=database_url,
+        capture_debug_dir=tmp_path / "debug",
+        profile=tmp_path / "profile.yaml",
+        cv_path=tmp_path / "cv.md",
+    )
+    app = web_app.create_app(settings, start_worker=False, claude_runner=runner)
+    with fastapi_testclient.TestClient(app) as client:
+        yield client, runner
+
+
+def advice_block(page: str) -> str:
+    return page.split('id="cv-advice"')[1].split("</section>")[0]
+
+
+def test_cv_advice_cannot_be_asked_without_claude(client, session, cv_path):
+    cv_path.write_text(CV)
+    asked(session)
+    block = advice_block(client.get("/analytics").text)
+    assert 'data-state="none"' in block and 'id="cv-advice-none"' in block
+    # Claude Code is not installed here: no button, and a press starts nothing
+    assert 'id="cv-advice-ask"' not in block and "not installed" in block
+    again = client.post("/analytics/cv/advice", data={"period": ""}).text
+    assert 'data-state="none"' in again
+    assert client.app.state.advice_job.state == "idle"
+
+
+def test_cv_advice_is_asked_by_the_button_and_shown_when_written(
+    asking, session, cv_path, profile_path
+):
+    client, runner = asking
+    cv_path.write_text(CV)
+    profile_path.write_text("known: [Python, Redis]\n")
+    asked(session)
+    runner.replies.append(claude_runner.Reply("", CV_ADVICE, None, 0.07))
+    block = advice_block(client.get("/analytics").text)
+    assert 'id="cv-advice-ask"' in block and "Ask Claude now" in block
+    assert "from the numbers so far" in block
+
+    pressed = client.post("/analytics/cv/advice", data={"period": ""}).text
+    # the run goes on in the background and the block polls itself
+    assert 'data-state="running"' in pressed and 'hx-trigger="every 3s"' in pressed
+    assert 'id="cv-advice-ask"' not in pressed
+    start = analytics_periods.current("week").start.isoformat()
+    assert f'hx-get="/analytics/cv/advice?period={start}"' in pressed
+    # a second press while it runs starts nothing
+    client.post("/analytics/cv/advice", data={"period": ""})
+    runner.gate.set()
+    client.app.state.advice_job.wait(5)
+    assert len(runner.calls) == 1 and CV.strip() in runner.calls[0]["prompt"]
+
+    done = client.get(f"/analytics/cv/advice?period={start}").text
+    assert 'data-state="done"' in done and "hx-trigger" not in done
+    assert "The CV hides Redis." in done
+    assert re.findall(r'data-change="(\w+)"', done) == ["add", "reword"]
+    assert "Python developer: FastAPI and PostgreSQL." in done
+    assert 'id="cv-advice-dropped"' in done and "1 change that quoted something else" in done
+    # the period is still running
+    assert 'id="cv-advice-partial"' in done and 'id="cv-advice-stale"' not in done
+    assert "Ask again for the CV as it is now" in done and "$0.07" in done
+    # the page shows the same block, and the Profile page leads to it
+    assert "The CV hides Redis." in advice_block(client.get("/analytics").text)
+    link = client.get("/profile").text.split('id="cv-advice-link"')[1].split("</p>")[0]
+    assert f'href="/analytics?period={start}#cv-advice"' in link and "older version" not in link
+
+
+def test_cv_advice_says_when_the_cv_has_changed_since(asking, session, cv_path):
+    client, runner = asking
+    runner.gate.set()
+    cv_path.write_text(CV)
+    asked(session)
+    runner.replies.append(claude_runner.Reply("", CV_ADVICE, None, None))
+    client.post("/analytics/cv/advice", data={"period": ""})
+    client.app.state.advice_job.wait(5)
+    old = profile_cv.load(cv_path).digest
+
+    cv_path.write_text(CV + "\nRedis as a cache.\n")
+    block = advice_block(client.get("/analytics").text)
+    stale = block.split('id="cv-advice-stale"')[1].split("</p>")[0]
+    assert old in stale
+    assert "older version" in client.get("/profile").text.split('id="cv-advice-link"')[1]
+
+
+def test_cv_advice_says_why_a_run_stored_nothing(asking, session, cv_path):
+    client, runner = asking
+    runner.gate.set()
+    cv_path.write_text(CV)
+    asked(session)
+    runner.replies.append(claude_runner.ClaudeError("Claude usage limit reached"))
+    client.post("/analytics/cv/advice", data={"period": ""})
+    client.app.state.advice_job.wait(5)
+    block = advice_block(client.get("/analytics").text)
+    assert 'data-state="none"' in block
+    assert "usage limit is reached" in block.split('id="cv-advice-note"')[1]
+
+    # another failure is stored and shown as one, with the button to try again
+    runner.replies.append(claude_runner.ClaudeError("boom"))
+    client.post("/analytics/cv/advice", data={"period": ""})
+    client.app.state.advice_job.wait(5)
+    block = advice_block(client.get("/analytics").text)
+    assert 'data-state="failed"' in block and "boom" in block
+    assert 'id="cv-advice-note"' not in block and "Ask now" in block
+
+
+def test_cv_advice_says_when_claude_is_switched_off(engine, database_url, tmp_path, session):
+    (tmp_path / "cv.md").write_text(CV)
+    asked(session)
+    settings = config.Settings(
+        database_url=database_url,
+        capture_debug_dir=tmp_path / "debug",
+        profile=tmp_path / "profile.yaml",
+        cv_path=tmp_path / "cv.md",
+        claude_worker=False,
+    )
+    app = web_app.create_app(settings, start_worker=False, claude_runner=Gated([]))
+    with fastapi_testclient.TestClient(app) as client:
+        block = advice_block(client.get("/analytics").text)
+    assert 'id="cv-advice-ask"' not in block and "switched off" in block

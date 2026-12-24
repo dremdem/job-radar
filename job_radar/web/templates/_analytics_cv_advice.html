@@ -1,0 +1,49 @@
+{# Claude's advice on the CV for one period (docs/analytics.md#the-advice-by-claude).
+   `cv_advice` is its state and content; the block polls itself while the run the button
+   started is going. #}
+{% set advice = cv_advice %}
+{% macro ask(label) %}
+{% if advice.can_ask %}
+<form class="d-inline" hx-post="/analytics/cv/advice" hx-target="#cv-advice" hx-swap="outerHTML">
+  <input type="hidden" name="period" value="{{ advice.period }}">
+  <button type="submit" class="btn btn-sm btn-outline-secondary" id="cv-advice-ask">{{ label }}</button>
+</form>
+{% elif advice.claude_off %}
+<span class="small muted" id="cv-advice-off">Claude is switched off (<code>JOB_RADAR_CLAUDE_WORKER</code>).</span>
+{% else %}
+<span class="small muted" id="cv-advice-off">Claude Code is not installed, so nothing can be asked.</span>
+{% endif %}
+{% endmacro %}
+<div id="cv-advice" data-state="{{ advice.state }}"{% if advice.state == "running" %} hx-get="/analytics/cv/advice?period={{ advice.period }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+<h3 class="chart-title">Advice by Claude</h3>
+{% if advice.state == "running" %}
+<p class="small mb-0" id="cv-advice-running">Claude is reading the CV and the numbers of the period. It takes about a minute; the advice appears here by itself.</p>
+{% elif advice.state == "done" %}
+{% if advice.stale %}
+<p class="notice-inline small mb-2" id="cv-advice-stale">The CV has changed since: this advice is for the version <code>{{ advice.digest }}</code> of the file.</p>
+{% endif %}
+{% if advice.partial %}
+<p class="small muted mb-2" id="cv-advice-partial">Written while the period was still running, from the numbers so far. It is written again once the period is over.</p>
+{% endif %}
+{% if advice.summary %}<p class="mb-2">{{ advice.summary }}</p>{% endif %}
+<ol class="learning-advice cv-changes mb-2">
+  {% for change in advice.changes %}
+  <li data-change="{{ change.kind }}"><span class="pill">{{ change.kind }}</span>{% if change.where %} <span class="muted">· {{ change.where }}</span>{% endif %}
+    <blockquote class="cv-quote">{{ change.quote }}</blockquote>
+    <div>{{ change.advice }}</div>
+    {% if change.reason %}<div class="small muted">{{ change.reason }}</div>{% endif %}</li>
+  {% endfor %}
+</ol>
+<p class="small muted mb-2">Written {{ advice.built_at | local("%d.%m.%Y %H:%M") }} by {{ advice.model }}, prompt {{ advice.prompt_version }}{% if advice.cost_usd is not none %}, ${{ "%.2f" | format(advice.cost_usd) }}{% endif %}. Every change quotes the CV or the known list of the profile{% if advice.dropped %}; <span id="cv-advice-dropped">{{ advice.dropped }} change{{ "" if advice.dropped == 1 else "s" }} that quoted something else {{ "was" if advice.dropped == 1 else "were" }} dropped</span>{% endif %}. The new wording is Claude's: read it before you use it. Nothing edits the file.</p>
+{{ ask("Ask again for the CV as it is now") }}
+{% elif advice.state == "failed" %}
+<p class="small muted mb-2" id="cv-advice-failed">Claude could not write the advice of this period ({{ advice.attempts }} of {{ advice.tries }} tries): {{ advice.error }}.{% if advice.attempts < advice.tries %} It is tried again at the next sync.{% endif %}</p>
+{{ ask("Ask now") }}
+{% else %}
+<p class="small muted mb-2" id="cv-advice-none">{% if advice.is_current %}Written once the period is over, at the first sync after it. You can ask now, from the numbers so far.{% else %}No advice was written for this period: one is written by itself only for the period that just ended.{% endif %}</p>
+{{ ask("Ask Claude now") }}
+{% endif %}
+{% if advice.note and advice.state != "failed" %}
+<p class="small mt-2 mb-0" id="cv-advice-note">{{ advice.note }}</p>
+{% endif %}
+</div>

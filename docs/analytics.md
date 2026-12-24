@@ -468,6 +468,28 @@ These are Claude's words about single vacancies, read against the CV it had then
 
 The technologies the CV names that under **2%** of the period's described vacancies ask for, the least asked first, at most 10. It is not advice to delete: a rare skill can be the reason somebody writes to you. It says where the CV spends words the market of this period did not look for.
 
+### The advice by Claude
+
+Under the lists Claude says what to change in the CV: a short summary and **up to 8 changes**, each of one kind:
+
+| Kind | What it is |
+|---|---|
+| `reword` | A line of the CV said in the words the vacancies use, with the new wording |
+| `add` | Something true that the CV does not say: a skill the profile calls known, a fact another line already has |
+| `reorder` | What to move up, because the period asks for it more than for what stands above it |
+| `shorten` | What takes more room than the period gives it |
+
+Every change says **where** in the CV it belongs, **quotes** the text it is about, gives the **advice** and the **reason** with the numbers it rests on.
+
+- **Nothing invented.** Claude is told to use only what the CV and the profile already say, and code checks it: the quote of a change must stand in the CV as it was sent (for an `add`, in the CV or in the known list of the profile). A change that quotes anything else is **dropped**, the block says how many were, and an answer without a single valid change is a failure. The check proves where a change starts from, not that its new wording is right: read it before you use it. Nothing edits the file.
+- **When**: once per finished period, at the Analytics step of the first sync after it, next to the [conclusion on what to learn](#the-conclusion-by-claude). And **on demand**: the button under the block asks now, for the period on the page and the CV as it is. An advice asked for while the period is still running is marked as written from the numbers so far, and is written again once the period is over.
+- **What Claude gets**: the CV; the numbers of this section and of the period (the roles of Who is wanted, the technologies asked most with whether the CV names them, the lists above, how many of Claude's analyses of the period said apply, maybe and skip, their average match and the gaps they named most often); what the [check on the Profile page](cv.md#the-check-on-the-profile-page) found; the lists of the profile. **No vacancy text, title or company is sent.** The CV goes to Anthropic, as in the [analysis of a vacancy](claude.md#what-claude-gets).
+- **The version of the CV** is stored with the advice. When the file has changed since, the block says the advice is for an older version; the button asks again.
+- **Settings**: the model and the language of the [Claude settings](claude.md). The run at a sync is not counted in the daily cap and waits while the cap is reached; the button does not wait for it. Nothing is run when Claude Code is not installed or `JOB_RADAR_CLAUDE_WORKER` is off, and the block says so.
+- **Stored with it**: the model, the version of the prompt and the cost Claude Code reports, in the local database only. A run that hits the usage limit is tried again at the next sync; another failure three times in all.
+
+The Profile page links to the latest advice from its block about the CV.
+
 ## Titles
 
 Who is wanted is read from the vacancy title: its **role**, its **seniority** and its **main language**. The rules are data, in `job_radar/profile/titles.yaml`, next to the [skills dictionary](skills.md#the-dictionary).
@@ -541,6 +563,8 @@ Rules every chart follows:
 | `analytics/technologies.py` | The Technologies section (live): the stored skill mentions of a period per technology, by role, with trends and pairs; the list behind each number |
 | `analytics/learning.py` | The What to learn section (live): the technologies the profile lacks, ranked by demand, trend, what they would unlock and the profile level |
 | `analytics/advice.py` | The conclusion by Claude for a finished period: the numbers it gets, the prompt, the stored answer |
+| `analytics/cv_advice.py` | The advice by Claude on the CV: the numbers it gets, the prompt, the check of the quotes, the stored answer |
+| `jobs/advice_job.py` | The one run the button of the advice starts in the background |
 | `analytics/cv.py` | The Your CV against the market section (live): what the period asks for and the CV text lacks, Claude's keywords, what the CV names and the period hardly asks |
 | `profile/cv.py` | The CV file read by code, and how a name is looked for in it ([cv.md](cv.md)) |
 | `analytics/trends.py` | The rule of rising and falling shares, used by Who is wanted and Technologies |

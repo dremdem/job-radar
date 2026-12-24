@@ -29,6 +29,7 @@ import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
+import job_radar.jobs.advice_job as jobs_advice_job
 import job_radar.jobs.description_job as jobs_description_job
 import job_radar.jobs.pipeline as jobs_pipeline
 import job_radar.jobs.sync_job as jobs_sync_job
@@ -70,6 +71,8 @@ def create_app(
     settings = settings or config.get_settings()
     sync_job = jobs_sync_job.SyncJob()
     description_job = jobs_description_job.DescriptionJob()
+    # The button of the CV advice (docs/analytics.md#the-advice-by-claude).
+    advice_job = jobs_advice_job.AdviceJob()
     description_runner = description_runner or (
         lambda job: jobs_pipeline.description_job(settings, job)
     )
@@ -123,6 +126,9 @@ def create_app(
     # What the routes read through job_radar.web.deps.
     app.state.settings = settings
     app.state.sync_job = sync_job
+    app.state.advice_job = advice_job
+    # ``None``: Claude Code as the settings name it, when it is installed.
+    app.state.claude_runner = claude_runner
     app.state.sync_runner = sync_runner
     app.state.description_job = description_job
     app.state.chrome_job = chrome_job
