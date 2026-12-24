@@ -93,4 +93,48 @@ The technologies the stack check knows (Go, Kafka, Kubernetes and 40 more) are t
 3. Run `uv run pytest tests/profile`. The file is checked when it is loaded: a name or an alias used twice, an unknown category, field or parent, and a pattern that does not compile are refused with the name of the entry.
 4. Mark an entry `gap: true` only when the local model should be asked about it. This changes the gap checks, so the pinned list in the test has to change with it.
 
-Code: `profile/skills.py` (`DICTIONARY`, `by_name`, `mentioned`).
+Editing the file makes every stored description due for another reading (see [Mentions](#mentions)).
+
+Code: `profile/skills.py` (`DICTIONARY`, `by_name`, `mentioned`, `VERSION`).
+
+## Mentions
+
+For every stored description the app writes down which entries of the dictionary it names: one row of `opportunity_skills` per description, skill and source ([data model](data-model.md#opportunityskill)). The demand analytics count these rows; nothing is read from a description at the moment a page is opened.
+
+### What is read
+
+A description is cut into sections by its headings, and the section decides what a name in it means:
+
+| Section | Headings like | What is taken |
+|---|---|---|
+| Requirements | Requirements, Qualifications, What you'll bring, What we expect, About you, Must have; Требования, Мы ожидаем | Every entry, as `required` |
+| Nice to have | Nice to have, Bonus points, Preferred qualifications; Будет плюсом, Желательно | Every entry, as `nice_to_have` |
+| About the company | About Acme, Who we are, Our mission; О компании | Only the **domain** (fintech, healthcare). The company's own stack is not what it asks of you |
+| What is offered | Benefits, Perks, What we offer, Hiring process; Мы предлагаем, Условия | Nothing: "a budget for AWS certification" is not a requirement |
+| Anything else | The text before the first heading, responsibilities, unknown headings | Every entry, with no statement about the need |
+
+A sentence can say more than its section: "Go is a plus" under Requirements is `nice_to_have`, "you must know Python" in a text without headings is `required`. A sentence that says both ("Python is required, Redis is a plus") is not taken apart: neither gets a statement. When a skill is named several times the strongest statement is kept: `required`, then `nice_to_have`, then none.
+
+A heading is a short line that is not a list item: one of the known phrases, a line that ends with a colon, or a line in Title Case. `Nice to have: Kafka, Terraform` on one line is a heading too; it covers its own line and the list right under it. A short line above a list or a paragraph that is none of these only ends an "About" section: the role usually comes next, and a wrong guess there lets more text be read, never less. It does not end "What is offered", where short lines are the benefits themselves.
+
+No model is asked, so this is a reading of words, not of meaning: "we are moving away from PHP" counts as a mention of PHP. An empty `requirement` therefore means "named, and no more is known", never "not needed".
+
+### Sources
+
+| `source` | Where it comes from | `requirement` |
+|---|---|---|
+| `regex` | The reading above, for every entry of the dictionary | `required`, `nice_to_have` or empty |
+| `local` | The local model's [stack check](ai.md#stack-vs-your-cv), for the `gap` entries your profile lacks, when the vacancy had it | `required`, `nice_to_have`, `alternative` (one of several, and you have another), `not_needed` (named, not asked of you) |
+
+Both are kept, each in its own row. Where a count needs one answer per skill, the model's is taken where the model was asked, the text's otherwise (`scoring_skills.resolved`).
+
+### When it is stored
+
+- **The Skills step of a sync**, after the AI analysis: every description that has no rows yet, and every one whose rows are out of date. At most 2000 descriptions per sync, the newest first, so a sync stays short; the step says how many are left.
+- **`uv run job-radar skills backfill`** reads all that is due, in batches, and prints its progress. Run it once after an upgrade that brings this table, and after editing the dictionary if you do not want to wait for a few syncs. It can be stopped: the next run goes on. `--all` reads every description again.
+
+A description is out of date when the dictionary file changed since it was read, or when the local model answered about its stack after it was read. `job_snapshots.skills_version` keeps what it was read with. Reading again replaces the rows of that description; rows of other descriptions are not touched.
+
+A new description of the same vacancy is a new snapshot with rows of its own; the rows of the older text stay with the older snapshot.
+
+Code: `scoring/skills.py` (`sections`, `extract`, `store_pending`, `resolved`), `jobs/pipeline.py::store_skills`.

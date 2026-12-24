@@ -25,6 +25,7 @@ import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
+import job_radar.scoring.skills as scoring_skills
 
 if t.TYPE_CHECKING:
     import job_radar.sources.linkedin.public as linkedin_public
@@ -582,6 +583,23 @@ def import_contacts(session: sa_orm.Session, echo: Echo) -> None:
     )
 
 
+# How many descriptions one sync reads for their skills. A sync has a few hundred new
+# ones; after an edit of the dictionary all of them are due, and the rest waits for the
+# next sync or `job-radar skills backfill`.
+SKILLS_PER_SYNC = 2000
+
+
+def store_skills(session: sa_orm.Session, echo: Echo) -> None:
+    """Write down which skills of the dictionary every new description names
+    (docs/skills.md#mentions)."""
+    stats = scoring_skills.store_pending(session, limit=SKILLS_PER_SYNC)
+    if not stats.snapshots:
+        echo("skills: up to date")
+        return
+    left = f", {stats.left} left for the next run" if stats.left else ""
+    echo(f"skills: read {stats.snapshots} descriptions, {stats.mentions} mentions{left}")
+
+
 def build_analytics(session: sa_orm.Session, echo: Echo) -> None:
     """Store the reports of finished periods that are missing, and write down the size of
     the queue today (docs/analytics.md)."""
@@ -621,6 +639,7 @@ STEPS: list[tuple[str, str, str, str]] = [
     ("ats", "ATS originals", "ats", "first"),
     ("descriptions", "Descriptions", "descriptions", "first"),
     ("ai", "AI analysis", "ai", "last"),
+    ("skills", "Skills", "skills", "first"),
     ("analytics", "Analytics", "analytics", "first"),
 ]
 
@@ -774,6 +793,8 @@ def run_sync(
             else:
                 run("descriptions", lambda e: import_descriptions(session, settings, e))
             run("ai", lambda e: analyze_descriptions(session, settings, e))
+            # After the local model: its answers about the stack are stored with them.
+            run("skills", lambda e: store_skills(session, e))
             # Last: a period that just ended is counted with what this sync brought.
             run("analytics", lambda e: build_analytics(session, e))
     finally:

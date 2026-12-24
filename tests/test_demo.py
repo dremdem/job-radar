@@ -11,6 +11,7 @@ import job_radar.cli as cli
 import job_radar.dedup as dedup
 import job_radar.demo as jr_demo
 import job_radar.models as models
+import job_radar.scoring.skills as scoring_skills
 
 
 def count(session, model) -> int:
@@ -146,3 +147,14 @@ def test_remove_demo_drops_the_reports_that_counted_it(session):
     # the sizes of the queue that counted demo vacancies go too
     assert [row.day.year for row in session.scalars(sa.select(models.QueueSnapshot))] == [2020]
     assert count(session, models.UserAction) == 0
+
+
+def test_demo_vacancies_have_their_skills_stored_and_removed(session):
+    jr_demo.seed_demo(session)
+    skills = {row.skill for row in session.query(models.OpportunitySkill)}
+    assert "Python" in skills
+    # nothing is left for the Skills step of a sync
+    assert scoring_skills.pending(session) == []
+
+    jr_demo.remove_demo(session)
+    assert session.query(models.OpportunitySkill).count() == 0

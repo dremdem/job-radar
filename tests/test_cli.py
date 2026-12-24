@@ -4,6 +4,7 @@ messages, import commands, the analytics reports (docs/usage.md).
 
 import datetime as dt
 
+import ai_analysis_fakes
 import sqlalchemy as sa
 import typer.testing as typer_testing
 
@@ -241,3 +242,23 @@ def test_analytics_build_refuses_what_it_cannot_store(session, database_url, mon
     assert result.exit_code == 1 and "must be a day" in result.output
     result = runner.invoke(cli.app, ["analytics", "build", "--rebuild"])
     assert result.exit_code == 1 and "needs --period" in result.output
+
+
+def test_skills_backfill_reads_every_description_once(session, database_url, monkeypatch):
+    monkeypatch.setenv("JOB_RADAR_DATABASE_URL", database_url)
+    monkeypatch.setattr(cli, "SKILLS_BATCH", 2)
+    for n in range(3):
+        ai_analysis_fakes.add_vacancy(session, title=f"Developer {n}", text="Python and Kafka.")
+
+    result = runner.invoke(cli.app, ["skills", "backfill"])
+    assert result.exit_code == 0, result.output
+    assert "2 descriptions read, 1 left" in result.output
+    assert "3 descriptions read, 0 left" in result.output
+    assert "Stored 6 mentions of 3 descriptions." in result.output
+    assert session.scalar(sa.select(sa.func.count()).select_from(models.OpportunitySkill)) == 6
+
+    assert "Up to date" in runner.invoke(cli.app, ["skills", "backfill"]).output
+    again = runner.invoke(cli.app, ["skills", "backfill", "--all"])
+    assert "Stored 6 mentions of 3 descriptions." in again.output
+    session.expire_all()
+    assert session.scalar(sa.select(sa.func.count()).select_from(models.OpportunitySkill)) == 6

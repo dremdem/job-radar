@@ -236,6 +236,8 @@ class JobSnapshot(Base):
     raw_text: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.Text)
     content_hash: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String(64))
     retrieved_at: sa_orm.Mapped[dt.datetime] = sa_orm.mapped_column(default=utcnow)
+    # what its skill mentions were stored with (scoring.skills.version); None: not yet
+    skills_version: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(32))
 
     source_record: sa_orm.Mapped[SourceRecord] = sa_orm.relationship(back_populates="snapshots")
 
@@ -520,6 +522,28 @@ class AtsBoard(Base):
     created_at: sa_orm.Mapped[dt.datetime] = sa_orm.mapped_column(default=utcnow)
 
     company: sa_orm.Mapped[Company] = sa_orm.relationship()
+
+
+class OpportunitySkill(Base):
+    """A skill of the dictionary named in one description snapshot: one row per snapshot,
+    skill and source. Written by ``scoring.skills`` (docs/skills.md#mentions)."""
+
+    __tablename__ = "opportunity_skills"
+    __table_args__ = (sa.UniqueConstraint("snapshot_id", "skill", "source"),)
+
+    id: sa_orm.Mapped[int] = sa_orm.mapped_column(primary_key=True)
+    snapshot_id: sa_orm.Mapped[int] = sa_orm.mapped_column(
+        sa.ForeignKey("job_snapshots.id"), index=True
+    )
+    opportunity_id: sa_orm.Mapped[int] = sa_orm.mapped_column(
+        sa.ForeignKey("opportunities.id"), index=True
+    )
+    # the canonical name of the dictionary entry
+    skill: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String(64), index=True)
+    # required / nice_to_have / alternative / not_needed; None: named, no more is known
+    requirement: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(16))
+    # regex (read from the text) / local (the local model's answer)
+    source: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String(8))
 
 
 class AtsLookup(Base):

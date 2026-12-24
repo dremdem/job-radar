@@ -84,6 +84,7 @@ That address works on every device in your tailnet, the machine itself included,
 | `job-radar sync fdetimes` | Fresh Forward Deployed Engineer roles from the FDE Times job list, see [docs/fdetimes.md](fdetimes.md) |
 | `job-radar sync remotive` | Remotive, Working Nomads and We Work Remotely in one step (also `workingnomads`, `weworkremotely`), see [docs/boards.md](boards.md) |
 | `job-radar analytics build [--period DAY] [--rebuild]` | Store the analytics reports of finished periods: every missing one, or the period that contains `DAY`; `--rebuild` replaces a stored one ([analytics.md](analytics.md#by-hand)) |
+| `job-radar skills backfill [--all]` | Store which skills of the dictionary every stored description names; `--all` reads every description again ([skills.md](skills.md#when-it-is-stored)) |
 | `job-radar analyze` | Work mode and residence from descriptions with a local model (Ollama), see [docs/ai.md](ai.md) |
 | `job-radar sync <other source>` | Placeholder until the source lands |
 

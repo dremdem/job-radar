@@ -22,6 +22,7 @@ import job_radar.ai.claude.prompt as claude_prompt
 import job_radar.dedup as dedup
 import job_radar.models as models
 import job_radar.scoring.rules as scoring_rules
+import job_radar.scoring.skills as scoring_skills
 
 DEMO_SUFFIX = "(demo)"
 
@@ -299,16 +300,18 @@ def _add(session: sa_orm.Session, demo: Demo) -> None:
                 created_at=opportunity.state_changed_at,
             )
         )
+    analysis = None
     if demo.ai:
-        session.add(
-            models.DescriptionAnalysis(
-                snapshot_id=snapshot.id,
-                opportunity_id=opportunity.id,
-                model="demo",
-                raw=demo.ai,
-                **demo.ai,
-            )
+        analysis = models.DescriptionAnalysis(
+            snapshot_id=snapshot.id,
+            opportunity_id=opportunity.id,
+            model="demo",
+            raw=demo.ai,
+            **demo.ai,
         )
+        session.add(analysis)
+    # as the Skills step of a sync would: the demand analytics have something to count
+    scoring_skills.store(session, snapshot, opportunity.id, analysis)
     if demo.claude:
         session.add(
             models.ClaudeAnalysis(
@@ -370,6 +373,7 @@ def remove_demo(session: sa_orm.Session) -> int:
         )
     for model in (
         models.DescriptionAnalysis,
+        models.OpportunitySkill,
         models.ClaudeMessage,
         models.ClaudeAnalysis,
         models.OpportunityNote,
