@@ -118,7 +118,7 @@ Why the order holds: sources store a vacancy and then call the rules (`review`) 
 | history | `history/` | `applications.py`, `rejections.py`, `contacts.py`, `sent.py` (the applications you sent, from mail and from the queue, each once), `answers.py` (what a company answered to an application) |
 | review | `review/` | The queue: `auto_ignore.py`, `applied_duplicates.py`, `notes.py`, `suggestions.py`, `undo.py`, `reasons.py` (one set of groups for every reason a vacancy was dropped) |
 | scoring | `scoring/` | Checks that need no model and no decision: `rules.py`, `description.py`, `language.py`, `findings.py`, `skills.py` (which skills of the dictionary a description names, stored per snapshot: [skills.md](skills.md#mentions)) |
-| profile | `profile/` | Who the user is: `home.py`, `stack.py`; and `skills.py` with `skills.yaml`, the dictionary of what a vacancy can ask for ([skills.md](skills.md#the-dictionary)), which the stack catalogue is a part of |
+| profile | `profile/` | Who the user is: `home.py`, `stack.py`; and `skills.py` with `skills.yaml`, the dictionary of what a vacancy can ask for ([skills.md](skills.md#the-dictionary)), which the stack catalogue is a part of; and `titles.py` with `titles.yaml`, the rules that read a vacancy title into role, seniority and language ([analytics.md](analytics.md#titles)) |
 | dedup | `dedup.py` | Idempotent upserts |
 | models, db, config, mail | `models.py`, `db.py`, `config.py`, `mail.py`, `migrations/` (Alembic) | Storage, settings and the mail port (`FetchBody`, `MessageGone`: what importers need from Gmail) |
 
