@@ -5,7 +5,8 @@ chat), passes the prompt and returns a ``Reply`` with the text, the structured a
 the session id to continue. Claude Code ignores ``--system-prompt`` when it resumes a
 session, so a resumed run (the vacancy chat) gets its instructions at the start of the
 message instead (``with_instructions``, #48). ``Runner`` is the interface the workers
-use, so tests pass a fake. ``is_transient`` tells errors worth a retry. See docs/claude.md.
+use, so tests pass a fake. ``is_transient`` tells errors worth a retry, ``is_usage_limit``
+the ones that mean the subscription's limit. See docs/claude.md.
 
 Usage:
     import job_radar.ai.claude.runner as claude_runner
@@ -58,8 +59,18 @@ def with_instructions(system: str, prompt: str) -> str:
     )
 
 
+# The subscription's limit: waiting a few seconds will not help (#197).
+_USAGE_LIMIT = re.compile(r"usage limit|rate.?limit|\b429\b|too many requests", re.IGNORECASE)
+
+
 def is_transient(message: str) -> bool:
     return bool(_TRANSIENT.search(message))
+
+
+def is_usage_limit(message: str) -> bool:
+    """Whether an error says the subscription's limit is reached: the run is worth
+    another try later, not at once."""
+    return bool(_USAGE_LIMIT.search(message))
 
 
 class ClaudeError(Exception):

@@ -30,6 +30,7 @@ import fastapi.responses as fastapi_responses
 import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
+import job_radar.analytics.advice as analytics_advice
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
@@ -449,10 +450,39 @@ def technologies_context(
     }
 
 
-def learning_context(data: dict[str, t.Any], before: dict[str, t.Any] | None) -> dict[str, t.Any]:
+def advice_context(
+    row: models.AnalyticsReport | None, before: list[str], is_current: bool
+) -> dict[str, t.Any]:
+    """What is drawn of Claude's conclusion on what to learn: its state (``current``: the
+    period is not over, ``none``: nothing was written), and for a written one the
+    recommendations, each marked new when the conclusion of the period before did not
+    have it."""
+    if row is None:
+        return {"state": "current" if is_current else "none"}
+    data = row.data
+    return {
+        "state": data.get("state"),
+        "summary": data.get("summary", ""),
+        "items": [
+            item | {"new": bool(before) and item["technology"] not in before}
+            for item in data.get("recommendations") or []
+        ],
+        "model": data.get("model"),
+        "prompt_version": data.get("prompt_version"),
+        "cost_usd": data.get("cost_usd"),
+        "built_at": row.built_at,
+        "error": data.get("error", ""),
+        "attempts": data.get("attempts", 0),
+        "tries": analytics_advice.ATTEMPTS,
+    }
+
+
+def learning_context(
+    data: dict[str, t.Any], before: dict[str, t.Any] | None, advice: dict[str, t.Any]
+) -> dict[str, t.Any]:
     """What the What to learn section draws: each place with its bar (in % of the first
     place) and whether it is new in the advice against the period before, the names that
-    left the advice, and the numbers of the formula."""
+    left the advice, the numbers of the formula, and Claude's conclusion."""
     compared = bool(before and before["total"])
     was = before["top"] if before and compared else []
     top = max((row["points"] for row in data["rows"]), default=0)
@@ -466,7 +496,8 @@ def learning_context(data: dict[str, t.Any], before: dict[str, t.Any] | None) ->
             for row in data["rows"]
         ],
         "gone": [name for name in was if name not in data["top"]],
-        "advice": analytics_learning.TOP,
+        "advice": advice,
+        "advised": analytics_learning.TOP,
         "unlock_weight": analytics_learning.UNLOCK_WEIGHT,
         "rising": analytics_learning.RISING,
         "falling": analytics_learning.FALLING,
@@ -591,7 +622,15 @@ def analytics_page(
             if role in profile_titles.ROLES
             else report.data["technologies"],
         ),
-        "learning": learning_context(report.data["learning"], previous.data.get("learning")),
+        "learning": learning_context(
+            report.data["learning"],
+            previous.data.get("learning"),
+            advice_context(
+                None if is_current else analytics_advice.load(session, chosen),
+                analytics_advice.recommended(analytics_advice.load(session, previous.period)),
+                is_current,
+            ),
+        ),
         "applications": applications_context(
             report.data["applications"], previous.data["applications"]
         ),

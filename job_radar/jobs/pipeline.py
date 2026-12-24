@@ -4,7 +4,8 @@ Every source has an ``import_*`` step: mail (LinkedIn alerts, rejections, applic
 hh.ru, contacts), job boards (Himalayas, Remotive and the like, Jobicy, Remote OK, FDE
 Times, Hacker News), Telegram, original postings on employer ATS boards, and the
 description jobs (public pages, Chrome fill, local model analysis); the last step stores
-the analytics reports of finished periods. ``run_sync`` runs them one by one; a failed
+the analytics reports of finished periods and lets Claude write the conclusion on what
+to learn of the period that just ended. ``run_sync`` runs them one by one; a failed
 step is reported and does not stop the rest. Every step reports through ``echo`` (one line
 per call), so the same text reaches the terminal or the web
 status. See docs/queue.md#sync-mail.
@@ -16,11 +17,15 @@ Usage:
 import collections.abc as cabc
 import dataclasses
 import datetime as dt
+import shutil
 import threading
 import typing as t
 
 import sqlalchemy.orm as sa_orm
 
+import job_radar.ai.claude.analysis as claude_analysis
+import job_radar.ai.claude.runner as claude_runner
+import job_radar.analytics.advice as analytics_advice
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
@@ -600,15 +605,62 @@ def store_skills(session: sa_orm.Session, echo: Echo) -> None:
     echo(f"skills: read {stats.snapshots} descriptions, {stats.mentions} mentions{left}")
 
 
-def build_analytics(session: sa_orm.Session, echo: Echo) -> None:
-    """Store the reports of finished periods that are missing, and write down the size of
-    the queue today (docs/analytics.md)."""
+def build_analytics(
+    session: sa_orm.Session, echo: Echo, settings: config.Settings | None = None
+) -> None:
+    """Store the reports of finished periods that are missing, write down the size of
+    the queue today and, with ``settings``, let Claude write the conclusion of the period
+    that just ended (docs/analytics.md)."""
     built = analytics_reports.build_due(session)
     analytics_dynamics.record(session)
     if built:
         echo(f"analytics: stored {', '.join(period.label for period in built)}")
     else:
         echo("analytics: up to date")
+    if settings is not None:
+        write_advice(session, settings, echo)
+
+
+def claude_cli(settings: config.Settings) -> claude_runner.Runner | None:
+    """Claude Code as the settings name it; ``None`` when it is not installed."""
+    if shutil.which(settings.claude_command.split()[0]) is None:
+        return None
+    return claude_runner.ClaudeCli(settings.claude_command, settings.claude_workdir)
+
+
+def write_advice(
+    session: sa_orm.Session,
+    settings: config.Settings,
+    echo: Echo,
+    runner: claude_runner.Runner | None = None,
+) -> None:
+    """Ask Claude once for the conclusion on what to learn of the period that just ended
+    (docs/analytics.md#the-conclusion-by-claude). Nothing is asked when Claude is off or
+    not installed, when the conclusion is written, or while the daily cap is reached."""
+    if not settings.claude_worker or analytics_advice.due(session) is None:
+        return
+    runner = runner or claude_cli(settings)
+    if runner is None:
+        return
+    claude = claude_analysis.load_claude_settings(session)
+    if claude_analysis.status(session).done_today >= claude.daily_cap:
+        echo("analytics: the conclusion on what to learn waits, Claude's daily cap is reached")
+        return
+    cv = settings.cv_path.expanduser() if settings.cv_path else None
+    outcome = analytics_advice.write(
+        session,
+        runner,
+        cv=cv.read_text() if cv and cv.exists() else None,
+        model=claude.model,
+        language=claude.language,
+    )
+    label = outcome.period.label if outcome.period else ""
+    if outcome.state == analytics_advice.DONE:
+        echo(f"analytics: Claude wrote the conclusion on what to learn of {label}")
+    elif outcome.state == analytics_advice.FAILED:
+        echo(f"analytics: no conclusion on what to learn of {label}: {outcome.detail}")
+    elif outcome.state == analytics_advice.WAITING:
+        echo("analytics: the conclusion on what to learn waits for Claude's usage limit")
 
 
 @dataclasses.dataclass
@@ -796,7 +848,7 @@ def run_sync(
             # After the local model: its answers about the stack are stored with them.
             run("skills", lambda e: store_skills(session, e))
             # Last: a period that just ended is counted with what this sync brought.
-            run("analytics", lambda e: build_analytics(session, e))
+            run("analytics", lambda e: build_analytics(session, e, settings))
     finally:
         engine.dispose()
     return steps

@@ -15,7 +15,6 @@ Usage:
 import dataclasses
 import datetime as dt
 import pathlib
-import re
 import threading
 import time
 import typing as t
@@ -43,8 +42,6 @@ CHAT = "chat"
 
 MAX_PARALLEL = 8
 USAGE_PAUSE = dt.timedelta(minutes=15)
-# The subscription's limit: waiting a few seconds will not help (#197).
-_USAGE_LIMIT = re.compile(r"usage limit|rate.?limit|\b429\b|too many requests", re.IGNORECASE)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -477,7 +474,7 @@ class Worker:
                 except Exception as e:
                     # transient ones are retried; the rest shown on the row
                     error = e
-                    if _USAGE_LIMIT.search(str(e)):
+                    if claude_runner.is_usage_limit(str(e)):
                         # The subscription's limit: back to the queue, pause new ones (#197).
                         self.paused_until = dt.datetime.now(dt.UTC) + USAGE_PAUSE
                         until = self.paused_until.astimezone().strftime("%H:%M")

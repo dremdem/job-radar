@@ -359,7 +359,7 @@ A pair needs at least 3 vacancies.
 
 ## What to learn
 
-One short answer per period: which technologies are worth learning now. The section is **live**, and it is a ranking, not a model's opinion: every place comes from numbers shown next to it.
+One short answer per period: which technologies are worth learning now. The section is a **live** ranking, where every place comes from numbers shown next to it, and under it, for a finished period, a [conclusion written by Claude](#the-conclusion-by-claude) from the same numbers.
 
 ### The ranking
 
@@ -385,6 +385,19 @@ A vacancy is **one step away** when it passed the location and format rules (as 
 **The best three**: the three technologies that together would unlock the most vacancies of the period, vacancies that lack two or three of them included (chosen greedily, as on `/skills`).
 
 This is the idea of "Would unlock" on [`/skills`](skills.md), counted another way. `/skills` reads the answers of the models for the vacancies still open; this section reads the stored [mentions](skills.md#mentions) of every vacancy of the period, so it covers the descriptions no model has seen and its numbers do not change when you decide on a vacancy. What the text of a description calls required is less exact than Claude's reading of it against your CV; where Claude or the local model answered, their answer is used.
+
+### The conclusion by Claude
+
+Once a period is over, Claude reads its numbers and writes a short conclusion: **3 to 5 recommendations**, each with the reason, the size of the step (days, weeks or months) and what in your CV it would back up. It is written **once per finished period** and stored with the period, so it stays as it was; the ranking above it is live and may have moved since.
+
+- **When**: at the Analytics step of the first sync after the period ended, for the period that just ended. Earlier periods get none. A sync from the command line does the same.
+- **What Claude gets**: the numbers of the period only (the ranking with its parts, the rising and falling technologies, the roles of Who is wanted with their shares, the best three), the lists of your profile, your CV when one is configured, and the names it recommended in the period before. **No vacancy text, title or company is sent.** Your CV goes to Anthropic, as in the [analysis of a vacancy](claude.md#what-claude-gets).
+- **What is kept**: Claude may only recommend technologies of the ranking; a recommendation that names anything else is dropped, and a conclusion without a single valid one is a failure. The numbers in the text are Claude's wording of the numbers above: check them against the table.
+- **Settings**: the model and the language of the [Claude settings](claude.md). The run is not counted in the daily cap, and it is not started while the cap is reached: it waits for the next sync.
+- **Stored with it**: the model, the version of the prompt and the cost Claude Code reports (notional on a subscription), as for the analyses.
+- **Against the period before**: a recommendation that was not in the conclusion of the period before is marked **new**.
+
+Without Claude the section is the ranking alone: nothing is run when Claude Code is not installed or `JOB_RADAR_CLAUDE_WORKER` is off. A run that hits the usage limit of the subscription is tried again at the next sync; another failure is tried three times in all, and the page then shows the reason.
 
 ### Against the period before
 
@@ -463,6 +476,7 @@ Rules every chart follows:
 | `profile/titles.py`, `profile/titles.yaml` | The rules that read a title |
 | `analytics/technologies.py` | The Technologies section (live): the stored skill mentions of a period per technology, by role, with trends and pairs; the list behind each number |
 | `analytics/learning.py` | The What to learn section (live): the technologies the profile lacks, ranked by demand, trend, what they would unlock and the profile level |
+| `analytics/advice.py` | The conclusion by Claude for a finished period: the numbers it gets, the prompt, the stored answer |
 | `analytics/trends.py` | The rule of rising and falling shares, used by Who is wanted and Technologies |
 | `history/sent.py` | What an application is: confirmed applications and vacancies marked applied, joined |
 | `history/answers.py` | What an answer is, and which application it belongs to |
