@@ -42,6 +42,7 @@ One vacancy, independent of where it was seen.
 | `score_reasons` | JSON list of `{"sign": "+" or "-", "text": ...}` explaining the score |
 | `location`, `salary` | As shown by the source, free text |
 | `easy_apply` | Nullable bool: LinkedIn Easy Apply; unknown (null) for public search |
+| `cv_variant` | The CV you chose for this vacancy, by the name of the variant; null: the suggested one ([cv.md](cv.md#the-cv-of-a-vacancy)) |
 | `created_at`, `updated_at` | UTC |
 
 ## SourceRecord
@@ -235,7 +236,7 @@ How many vacancies were in each state on one day (`queue_snapshots`), written do
 
 ## AppSetting
 
-Key/value settings edited on the Settings page (`app_settings`): `key` (primary key), `value` (JSON). See [settings.md](settings.md). The key `analytics` holds the period of the reports ([analytics.md](analytics.md#period)); the key `cv_variants`, set on the Profile page, the names of the default CV and of the base one ([cv.md](cv.md#several-cvs)), never a text.
+Key/value settings edited on the Settings page (`app_settings`): `key` (primary key), `value` (JSON). See [settings.md](settings.md). The key `analytics` holds the period of the reports ([analytics.md](analytics.md#period)); the key `cv_variants`, set on the Profile page, the names of the default CV and of the base one and the roles each CV is for ([cv.md](cv.md#several-cvs)), never a text.
 
 ## TelegramPost
 
@@ -272,5 +273,6 @@ Deep analyses with Claude and the chat about a vacancy (`claude_analyses`, `clau
 | `claude_analyses.session_id` | The Claude Code session, continued by the chat |
 | `claude_analyses.result` | The answer in the fixed schema; every quote has `quote_ok` |
 | `claude_analyses.model`, `prompt_version`, `cost_usd` | Audit: model, prompt version, the cost Claude reports (notional on a subscription) |
+| `claude_analyses.cv_variant`, `cv_version` | The CV the run read: the name of the variant and the version of its file; null for a run made before there were variants, which read the default one ([cv.md](cv.md#the-cv-of-a-vacancy)) |
 | `claude_messages.role` | `user` or `assistant`; `state` as for analyses on the user's message |
 | `claude_messages.analysis_id` | The analysis whose session the chat continues |

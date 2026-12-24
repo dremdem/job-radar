@@ -31,6 +31,7 @@ import job_radar.models as models
 import job_radar.profile.stack as profile_stack
 import job_radar.profile.variants as profile_variants
 import job_radar.review.auto_ignore as review_auto_ignore
+import job_radar.review.cv as review_cv
 import job_radar.scoring.description as scoring_description
 
 SETTINGS_KEY = "claude"
@@ -376,10 +377,16 @@ class Worker:
             if not worked:
                 self._idle()
 
-    def _cv(self, session: sa_orm.Session) -> str | None:
-        """The text of the CV as it is now: with several, the default one."""
-        cv = profile_variants.in_effect(session, self.cv_paths)
-        return cv.text if cv is not None else None
+    def _cv(self, session: sa_orm.Session, job: models.ClaudeAnalysis) -> str | None:
+        """The text of the CV of the vacancy as it is now: with several CVs the variant
+        in effect for it (docs/cv.md#the-cv-of-a-vacancy). The run remembers which one
+        it read, by name and version."""
+        variant = review_cv.of(session, job.opportunity, self.cv_paths).variant
+        if variant is None:
+            job.cv_variant = job.cv_version = None
+            return None
+        job.cv_variant, job.cv_version = variant.name, variant.cv.digest
+        return variant.cv.text
 
     def run_once(self, now: dt.datetime | None = None) -> bool:
         """Answer the oldest chat question, else run the oldest queued analysis.
@@ -442,7 +449,7 @@ class Worker:
                 session.commit()
                 return True
             prompt = claude_prompt.analysis_prompt(
-                cv=self._cv(session),
+                cv=self._cv(session, job),
                 profile=profile_stack.current_profile(self.profile_path),
                 title=o.title,
                 company=o.company.name,
@@ -569,7 +576,7 @@ class Worker:
         """The first message of a chat-only session: the vacancy, its history, the question."""
         o = session.get(models.Opportunity, question.opportunity_id)
         return claude_prompt.chat_start_prompt(
-            cv=self._cv(session),
+            cv=self._cv(session, question.analysis),
             profile=profile_stack.current_profile(self.profile_path),
             title=o.title,
             company=o.company.name,

@@ -14,6 +14,7 @@ import job_radar.ai.local.analysis as local_analysis
 import job_radar.ai.skills as ai_skills
 import job_radar.analytics.periods as analytics_periods
 import job_radar.profile.stack as profile_stack
+import job_radar.profile.titles as profile_titles
 import job_radar.profile.variants as profile_variants
 import job_radar.review.auto_ignore as review_auto_ignore
 import job_radar.sources.linkedin.chrome as linkedin_chrome
@@ -188,13 +189,22 @@ def save_cv_marks(
     session: web_deps.SessionDep,
     default: t.Annotated[str, fastapi.Form()] = "",
     base: t.Annotated[str, fastapi.Form()] = "",
+    roles: t.Annotated[list[str] | None, fastapi.Form()] = None,
 ) -> fastapi_responses.RedirectResponse:
-    """Save which CV is the default and which one, if any, is the base
-    (docs/cv.md#several-cvs). Only the name of a file that is there is kept."""
+    """Save which CV is the default, which one, if any, is the base, and the roles each
+    one is for (docs/cv.md#several-cvs). ``roles`` come as ``<variant>|<role>``. Only
+    the name of a file that is there and a role the titles are read into are kept."""
     variants = profile_variants.found(profile_variants.Paths.of(settings))
     names = {variant.name for variant in variants}
+    marked: dict[str, list[str]] = {}
+    for pair in roles or []:
+        name, _, role = pair.rpartition("|")
+        if name in names and role in profile_titles.RULES.roles:
+            marked.setdefault(name, []).append(role)
     marks = profile_variants.Marks(
-        default if default in names else None, base if base in names else None
+        default if default in names else None,
+        base if base in names else None,
+        {name: tuple(keys) for name, keys in marked.items()},
     )
     profile_variants.save_marks(session, marks)
     return fastapi_responses.RedirectResponse("/profile#cv-check", status_code=303)

@@ -24,8 +24,10 @@ import job_radar.history.rejections as history_rejections
 import job_radar.models as models
 import job_radar.profile.cv as profile_cv
 import job_radar.profile.stack as profile_stack
+import job_radar.profile.titles as profile_titles
 import job_radar.profile.variants as profile_variants
 import job_radar.review.auto_ignore as review_auto_ignore
+import job_radar.review.cv as review_cv
 import job_radar.review.notes as review_notes
 import job_radar.review.suggestions as review_suggestions
 import job_radar.scoring.description as scoring_description
@@ -221,12 +223,46 @@ def company_rows(
     return web_templating.templates.TemplateResponse(request, "_row_and_tabs.html", context)
 
 
+def vacancy_cv_context(
+    session: sa_orm.Session,
+    opportunity: models.Opportunity,
+    analysis: models.ClaudeAnalysis | None,
+) -> dict | None:
+    """The CV of a vacancy as its card draws it (docs/cv.md#the-cv-of-a-vacancy): the
+    variant in effect, the suggestion and why, the names to choose from and, when the
+    latest finished analysis read another variant, its name (``made_with``). ``None``
+    with fewer than two CVs: there is nothing to choose."""
+    # read once per request: a queue page asks for every vacancy it lists
+    known = session.info.get("cv_files")
+    if known is None:
+        settings = session.info.get("settings")
+        paths = profile_variants.Paths.of(settings) if settings is not None else None
+        known = session.info["cv_files"] = review_cv.files(session, paths)
+    choice = review_cv.of(session, opportunity, known=known)
+    if len(choice.names) < 2 or choice.variant is None or choice.suggested is None:
+        return None
+    done = analysis is not None and analysis.state == "done" and analysis.result
+    made = review_cv.made_with(analysis, choice.default) if done else None
+    return {
+        "name": choice.name,
+        "suggested": choice.suggested.name,
+        "role": profile_titles.RULES.roles.get(choice.role, profile_titles.OTHER_LABEL),
+        "by_role": choice.by_role,
+        "own": choice.own,
+        "lost": choice.lost,
+        "names": choice.names,
+        "made_with": made if made != choice.name else None,
+    }
+
+
 def claude_context(session: sa_orm.Session, opportunity_id: int) -> dict:
     current = claude_analysis.latest(session, opportunity_id)
     chat_pending = claude_analysis.chat_pending(session, opportunity_id)
+    opportunity = session.get(models.Opportunity, opportunity_id)
     return {
         "opportunity_id": opportunity_id,
         "claude": current,
+        "cv": vacancy_cv_context(session, opportunity, current) if opportunity else None,
         "messages": claude_analysis.messages(session, opportunity_id),
         "quick_prompts": claude_prompt.quick_prompts(_profile(session)),
         # the browser notifies when a waiting chat gets its answer (#89)
@@ -284,10 +320,11 @@ def _cv_variant(
     profile: profile_stack.Profile | None,
     chosen: profile_variants.Variant,
     base: profile_variants.Variant | None,
+    marks: profile_variants.Marks,
 ) -> dict:
     """One CV as the Profile page draws it: the file, what the rules of the check say,
-    the comparison with the profile and, when another variant is the base, what this one
-    says beyond it (``None``: nothing to compare with)."""
+    the comparison with the profile, when another variant is the base, what this one
+    says beyond it (``None``: nothing to compare with), and the roles it is marked for."""
     cv = variant.cv
     compared = profile_cv.against_profile(cv.text, profile) if profile else None
     findings = profile_cv.check(cv.text)
@@ -306,6 +343,7 @@ def _cv_variant(
         "beyond": profile_variants.beyond(cv.text, base.cv.text)
         if base is not None and variant is not base
         else None,
+        "roles": marks.roles.get(variant.name, ()),
     }
 
 
@@ -330,7 +368,7 @@ def cv_context(settings: config.Settings, session: sa_orm.Session | None = None)
     chosen = profile_variants.default(variants, marks)
     base = profile_variants.base(variants, marks)
     profile = profile_stack.load_profile(settings.profile)
-    rows = [_cv_variant(variant, profile, chosen, base) for variant in variants]
+    rows = [_cv_variant(variant, profile, chosen, base, marks) for variant in variants]
     advice = analytics_cv_advice.latest(session) if session is not None else None
     lost = {"default": marks.default, "base": marks.base}
     return where | {
@@ -352,6 +390,7 @@ def cv_context(settings: config.Settings, session: sa_orm.Session | None = None)
             for mark, name in lost.items()
             if name and profile_variants.named(variants, name) is None
         },
+        "roles": profile_titles.RULES.roles,
         "profile": profile is not None,
     }
 
@@ -408,6 +447,7 @@ def row_context(
     others = history_contacts.other_vacancies(session, opportunity.company_id, opportunity.id)
     applied = [e.at for e in history if e.kind == "applied"]
     applied += [at for o, at in others if o.state is models.OpportunityState.APPLIED]
+    latest = claude_analysis.latest(session, opportunity.id)
     return {
         "history": history[:HISTORY_SHOWN],
         "history_count": _visible_history_count(history),
@@ -420,7 +460,8 @@ def row_context(
         "extra_reasons": extra_reasons,
         "python_quote": python_check.quote if python_check else "",
         "description": description or "",
-        "claude": claude_analysis.latest(session, opportunity.id),
+        "claude": latest,
+        "cv": vacancy_cv_context(session, opportunity, latest),
         "chat_count": len(claude_analysis.messages(session, opportunity.id)),
         "suggestions": review_suggestions.suggest(
             opportunity,

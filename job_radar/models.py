@@ -189,6 +189,9 @@ class Opportunity(Base):
     updated_at: sa_orm.Mapped[dt.datetime] = sa_orm.mapped_column(default=utcnow, onupdate=utcnow)
     # your last state change, for sorting (#199)
     state_changed_at: sa_orm.Mapped[dt.datetime | None]
+    # the CV chosen for this vacancy, by the name of the variant; empty: as suggested
+    # (docs/cv.md#the-cv-of-a-vacancy)
+    cv_variant: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(128))
 
     company: sa_orm.Mapped[Company] = sa_orm.relationship(back_populates="opportunities")
     source_records: sa_orm.Mapped[list["SourceRecord"]] = sa_orm.relationship(
@@ -621,6 +624,10 @@ class ClaudeAnalysis(Base):
     cost_usd: sa_orm.Mapped[float | None]
     # transient errors are retried (#113)
     attempts: sa_orm.Mapped[int] = sa_orm.mapped_column(default=0)
+    # the CV the run read: the name of the variant and the version of its file; empty
+    # for a run made before there were variants (docs/cv.md#the-cv-of-a-vacancy)
+    cv_variant: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(128))
+    cv_version: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(12))
 
     opportunity: sa_orm.Mapped["Opportunity"] = sa_orm.relationship()
 
