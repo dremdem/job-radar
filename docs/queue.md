@@ -125,7 +125,7 @@ The status next to the button lists the steps, one line each, updated while it w
 | Descriptions | Starts the background **Descriptions** job, if enabled: LinkedIn ([linkedin-public-search.md](linkedin-public-search.md#the-descriptions-button-205)), then FDE Times ([fdetimes.md](fdetimes.md#descriptions)) |
 | AI analysis | Work mode, residence and stack with the local model ([ai.md](ai.md)) |
 | Skills | Writes down which skills of the dictionary every new description names ([skills.md](skills.md#mentions)) |
-| Analytics | Stores the report of every finished period that has none yet, writes down the size of the queue for today ([analytics.md](analytics.md#when-a-report-is-built)), and once per finished period lets Claude write the conclusion on what to learn ([analytics.md](analytics.md#the-conclusion-by-claude)) |
+| Analytics | Stores the report of every finished period that has none yet, writes down the size of the queue for today ([analytics.md](analytics.md#when-a-report-is-built)), and once per finished period lets Claude write the conclusion on what to learn ([analytics.md](analytics.md#the-conclusion-by-claude)) and the advice on the CV ([analytics.md](analytics.md#the-advice-by-claude)) |
 
 Each line shows the state:
 - `·` waiting;

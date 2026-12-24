@@ -26,10 +26,14 @@ import sqlalchemy.orm as sa_orm
 import job_radar.ai.claude.analysis as claude_analysis
 import job_radar.ai.claude.runner as claude_runner
 import job_radar.analytics.advice as analytics_advice
+import job_radar.analytics.cv_advice as analytics_cv_advice
 import job_radar.analytics.dynamics as analytics_dynamics
+import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
+import job_radar.profile.cv as profile_cv
+import job_radar.profile.stack as profile_stack
 import job_radar.scoring.skills as scoring_skills
 
 if t.TYPE_CHECKING:
@@ -619,6 +623,7 @@ def build_analytics(
         echo("analytics: up to date")
     if settings is not None:
         write_advice(session, settings, echo)
+        write_cv_advice(session, settings, echo)
 
 
 def claude_cli(settings: config.Settings) -> claude_runner.Runner | None:
@@ -661,6 +666,63 @@ def write_advice(
         echo(f"analytics: no conclusion on what to learn of {label}: {outcome.detail}")
     elif outcome.state == analytics_advice.WAITING:
         echo("analytics: the conclusion on what to learn waits for Claude's usage limit")
+
+
+def write_cv_advice(
+    session: sa_orm.Session,
+    settings: config.Settings,
+    echo: Echo,
+    runner: claude_runner.Runner | None = None,
+) -> None:
+    """Ask Claude once for the advice on the CV for the period that just ended
+    (docs/analytics.md#the-advice-by-claude). Nothing is asked when Claude is off or not
+    installed, without a CV, when the advice is written, or while the daily cap is
+    reached."""
+    cv = profile_cv.load(settings.cv_path)
+    if not settings.claude_worker or cv is None or analytics_cv_advice.due(session) is None:
+        return
+    runner = runner or claude_cli(settings)
+    if runner is None:
+        return
+    claude = claude_analysis.load_claude_settings(session)
+    if claude_analysis.status(session).done_today >= claude.daily_cap:
+        echo("analytics: the advice on the CV waits, Claude's daily cap is reached")
+        return
+    outcome = analytics_cv_advice.write(
+        session,
+        runner,
+        cv=cv,
+        model=claude.model,
+        language=claude.language,
+        profile=profile_stack.load_profile(settings.profile),
+    )
+    label = outcome.period.label if outcome.period else ""
+    if outcome.state == analytics_advice.DONE:
+        echo(f"analytics: Claude wrote the advice on the CV for {label}")
+    elif outcome.state == analytics_advice.FAILED:
+        echo(f"analytics: no advice on the CV for {label}: {outcome.detail}")
+    elif outcome.state == analytics_advice.WAITING:
+        echo("analytics: the advice on the CV waits for Claude's usage limit")
+
+
+def cv_advice_now(
+    session: sa_orm.Session,
+    settings: config.Settings,
+    runner: claude_runner.Runner,
+    period: analytics_periods.Period,
+) -> analytics_advice.Outcome:
+    """Ask Claude for the advice on the CV as it is now, for one period: the button of
+    the Analytics page. The user asked, so it does not wait for the daily cap."""
+    claude = claude_analysis.load_claude_settings(session)
+    return analytics_cv_advice.write(
+        session,
+        runner,
+        cv=profile_cv.load(settings.cv_path),
+        model=claude.model,
+        language=claude.language,
+        profile=profile_stack.load_profile(settings.profile),
+        period=period,
+    )
 
 
 @dataclasses.dataclass

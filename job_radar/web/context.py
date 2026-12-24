@@ -15,6 +15,7 @@ import sqlalchemy.orm as sa_orm
 
 import job_radar.ai.claude.analysis as claude_analysis
 import job_radar.ai.claude.prompt as claude_prompt
+import job_radar.analytics.cv_advice as analytics_cv_advice
 import job_radar.analytics.periods as analytics_periods
 import job_radar.config as config
 import job_radar.history.contacts as history_contacts
@@ -269,9 +270,10 @@ def settings_context(session: sa_orm.Session, settings: config.Settings) -> dict
     }
 
 
-def cv_context(settings: config.Settings) -> dict:
-    """The block "Your CV" of the Profile page: the file, what the rules of the check say
-    and the comparison with the profile (docs/cv.md)."""
+def cv_context(settings: config.Settings, session: sa_orm.Session | None = None) -> dict:
+    """The block "Your CV" of the Profile page: the file, what the rules of the check say,
+    the comparison with the profile (docs/cv.md) and, with a session, where Claude's
+    latest advice on the CV is and whether the file has changed since."""
     if settings.cv_path is None:
         return {"configured": False}
     cv = profile_cv.load(settings.cv_path)
@@ -279,7 +281,15 @@ def cv_context(settings: config.Settings) -> dict:
         return {"configured": True, "found": False, "path": settings.cv_path.expanduser()}
     profile = profile_stack.load_profile(settings.profile)
     compared = profile_cv.against_profile(cv.text, profile) if profile else None
+    advice = analytics_cv_advice.latest(session) if session is not None else None
     return {
+        "advice": {
+            "href": f"/analytics?period={advice.period_start.isoformat()}#cv-advice",
+            "built_at": advice.built_at,
+            "stale": advice.data.get("cv_digest") != cv.digest,
+        }
+        if advice is not None
+        else None,
         "configured": True,
         "found": True,
         "path": cv.path,

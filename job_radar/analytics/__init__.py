@@ -8,8 +8,9 @@ the same numbers over the last periods, ``vacancies`` how far its vacancies went
 predicted it, ``titles`` who is wanted, by what the titles of its vacancies say,
 ``technologies`` what their descriptions ask for and ``learning`` what of it is worth
 learning, with ``advice``, the conclusion Claude writes on it once a period is over,
-and ``cv`` what of it the text of the CV does not name; ``trends`` is the rule of a
-rising and a falling share. See docs/analytics.md.
+and ``cv`` what of it the text of the CV does not name, with ``cv_advice``, what Claude
+would change in the CV; ``trends`` is the rule of a rising and a falling share. See
+docs/analytics.md.
 
 Usage:
     import job_radar.analytics as analytics

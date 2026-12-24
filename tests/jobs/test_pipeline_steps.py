@@ -271,3 +271,133 @@ def test_a_failed_conclusion_is_reported_by_the_step(tmp_path, session, database
         f"analytics: no conclusion on what to learn of {week.label}: boom",
         "analytics: the conclusion on what to learn waits for Claude's usage limit",
     ]
+
+
+CV_ADVICE = {
+    "summary": "Say Kafka.",
+    "changes": [
+        {
+            "kind": "reword",
+            "where": "Summary",
+            "quote": "Eight years of Python.",
+            "advice": "Eight years of Python on streaming systems.",
+            "reason": "All three vacancies require Kafka.",
+        }
+    ],
+}
+
+
+def test_the_analytics_step_lets_claude_write_the_advice_on_the_cv(tmp_path, session, database_url):
+    """With Claude available and a CV the step asks once for the period that just ended
+    (docs/analytics.md#the-advice-by-claude)."""
+    import claude_fakes
+
+    import job_radar.ai.claude.analysis as claude_analysis
+    import job_radar.ai.claude.runner as claude_runner
+    import job_radar.analytics.cv_advice as analytics_cv_advice
+    import job_radar.profile.cv as profile_cv
+
+    week = advice_setup(session)
+    cv = tmp_path / "cv.md"
+    cv.write_text("Eight years of Python.")
+    claude_analysis.save_claude_settings(
+        session, claude_analysis.ClaudeSettings(model="opus", language="English")
+    )
+    runner = claude_fakes.FakeRunner([claude_runner.Reply("", CV_ADVICE, None, 0.1)])
+    config_ = settings(tmp_path, database_url, cv_path=cv)
+    lines = []
+
+    jobs_pipeline.write_cv_advice(session, config_, lines.append, runner)
+    assert lines == [f"analytics: Claude wrote the advice on the CV for {week.label}"]
+    (call,) = runner.calls
+    assert call["model"] == "opus" and "English" in call["system"]
+    assert "Eight years of Python." in call["prompt"]
+    row = analytics_cv_advice.load(session, week)
+    assert row.data["state"] == "done" and row.data["cv_digest"] == profile_cv.load(cv).digest
+    # written: the next sync asks nothing
+    jobs_pipeline.write_cv_advice(session, config_, lines.append, runner)
+    assert len(runner.calls) == 1 and len(lines) == 1
+
+
+def test_the_advice_on_the_cv_is_not_asked_without_a_cv_or_claude(tmp_path, session, database_url):
+    import datetime as dt
+
+    import claude_fakes
+
+    import job_radar.ai.claude.analysis as claude_analysis
+    import job_radar.models as models
+
+    advice_setup(session)
+    cv = tmp_path / "cv.md"
+    runner = claude_fakes.FakeRunner([])
+    lines = []
+    # no CV file
+    jobs_pipeline.write_cv_advice(
+        session, settings(tmp_path, database_url, cv_path=cv), lines.append, runner
+    )
+    cv.write_text("Eight years of Python.")
+    off = settings(tmp_path, database_url, cv_path=cv, claude_worker=False)
+    jobs_pipeline.write_cv_advice(session, off, lines.append, runner)
+    on = settings(tmp_path, database_url, cv_path=cv)
+    # Claude Code is not installed: nothing to say about it at every sync
+    jobs_pipeline.write_cv_advice(session, on, lines.append)
+    assert lines == []
+
+    claude_analysis.save_claude_settings(session, claude_analysis.ClaudeSettings(daily_cap=1))
+    vacancy = session.query(models.Opportunity).first()
+    session.add(
+        models.ClaudeAnalysis(
+            opportunity_id=vacancy.id,
+            state="done",
+            model="sonnet",
+            prompt_version="1",
+            started_at=dt.datetime.now(dt.UTC),
+        )
+    )
+    session.commit()
+    jobs_pipeline.write_cv_advice(session, on, lines.append, runner)
+    assert lines == ["analytics: the advice on the CV waits, Claude's daily cap is reached"]
+    assert runner.calls == []
+
+
+def test_a_failed_advice_on_the_cv_is_reported_by_the_step(tmp_path, session, database_url):
+    import claude_fakes
+
+    import job_radar.ai.claude.runner as claude_runner
+
+    week = advice_setup(session)
+    cv = tmp_path / "cv.md"
+    cv.write_text("Eight years of Python.")
+    errors = [claude_runner.ClaudeError("boom"), claude_runner.ClaudeError("usage limit")]
+    runner = claude_fakes.FakeRunner(errors)
+    lines = []
+    config_ = settings(tmp_path, database_url, cv_path=cv)
+
+    jobs_pipeline.write_cv_advice(session, config_, lines.append, runner)
+    jobs_pipeline.write_cv_advice(session, config_, lines.append, runner)
+    assert lines == [
+        f"analytics: no advice on the CV for {week.label}: boom",
+        "analytics: the advice on the CV waits for Claude's usage limit",
+    ]
+
+
+def test_the_button_asks_for_the_cv_as_it_is_whatever_the_cap(tmp_path, session, database_url):
+    import claude_fakes
+
+    import job_radar.ai.claude.analysis as claude_analysis
+    import job_radar.ai.claude.runner as claude_runner
+    import job_radar.analytics.cv_advice as analytics_cv_advice
+
+    week = advice_setup(session)
+    cv = tmp_path / "cv.md"
+    cv.write_text("Eight years of Python.")
+    claude_analysis.save_claude_settings(session, claude_analysis.ClaudeSettings(daily_cap=0))
+    runner = claude_fakes.FakeRunner([claude_runner.Reply("", CV_ADVICE, None, 0.1)] * 2)
+    config_ = settings(tmp_path, database_url, cv_path=cv)
+
+    assert jobs_pipeline.cv_advice_now(session, config_, runner, week).state == "done"
+    first = analytics_cv_advice.load(session, week).data["cv_digest"]
+    # asked again after an edit: the stored advice follows the file
+    cv.write_text("Eight years of Python.\n\nAnd Kafka.\n")
+    assert jobs_pipeline.cv_advice_now(session, config_, runner, week).state == "done"
+    assert analytics_cv_advice.load(session, week).data["cv_digest"] != first

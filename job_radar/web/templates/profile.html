@@ -47,6 +47,9 @@
     </li>
     {% endfor %}
   </ul>
+  {% if cv.advice %}
+  <p class="small" id="cv-advice-link"><a href="{{ cv.advice.href }}">Claude's advice on the CV</a>, written {{ cv.advice.built_at | local("%d.%m.%Y %H:%M") }}{% if cv.advice.stale %} <span class="muted">for an older version of the file: ask again on that page</span>{% endif %}.</p>
+  {% endif %}
   {% if not cv.profile %}
   <p class="small muted mb-0" id="cv-no-profile">Save the profile above to compare the CV with it.</p>
   {% elif not cv.missing and not cv.unlisted %}

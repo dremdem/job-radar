@@ -30,10 +30,12 @@ import fastapi.responses as fastapi_responses
 import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
+import job_radar.ai.claude.runner as jr_claude_runner
 import job_radar.analytics.advice as analytics_advice
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.calibration as analytics_calibration
 import job_radar.analytics.cv as analytics_cv
+import job_radar.analytics.cv_advice as analytics_cv_advice
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.learning as analytics_learning
@@ -45,7 +47,9 @@ import job_radar.analytics.titles as analytics_titles
 import job_radar.analytics.totals as analytics_totals
 import job_radar.analytics.trends as analytics_trends
 import job_radar.analytics.vacancies as analytics_vacancies
+import job_radar.jobs.pipeline as jobs_pipeline
 import job_radar.models as models
+import job_radar.profile.cv as profile_cv
 import job_radar.profile.skills as profile_skills
 import job_radar.profile.titles as profile_titles
 import job_radar.review.reasons as review_reasons
@@ -479,6 +483,56 @@ def advice_context(
     }
 
 
+def claude_runner(request: fastapi.Request) -> jr_claude_runner.Runner | None:
+    """What runs Claude for a request: the runner the app was made with, or Claude Code
+    as the settings name it; ``None`` when Claude is switched off or not installed."""
+    settings = request.app.state.settings
+    if not settings.claude_worker:
+        return None
+    return request.app.state.claude_runner or jobs_pipeline.claude_cli(settings)
+
+
+def cv_advice_context(
+    request: fastapi.Request,
+    session: sa_orm.Session,
+    period: analytics_periods.Period,
+    is_current: bool,
+) -> dict[str, t.Any]:
+    """What is drawn of Claude's advice on the CV for a period: its state (``running``
+    while the button's run is going, ``none`` when nothing was written), the changes of
+    a written one, whether the CV has changed since, and whether Claude can be asked."""
+    settings = request.app.state.settings
+    job = request.app.state.advice_job
+    row = analytics_cv_advice.load(session, period)
+    data = row.data if row is not None else {}
+    cv = profile_cv.load(settings.cv_path)
+    context = {
+        "state": "running" if job.running(period.start) else data.get("state", "none"),
+        "period": period.start.isoformat(),
+        "is_current": is_current,
+        "note": job.said(period.start),
+        "can_ask": cv is not None and claude_runner(request) is not None,
+        "claude_off": not settings.claude_worker,
+        "tries": analytics_cv_advice.ATTEMPTS,
+        "error": data.get("error", ""),
+        "attempts": data.get("attempts", 0),
+    }
+    if data.get("state") == analytics_cv_advice.DONE:
+        context |= {
+            "summary": data.get("summary", ""),
+            "changes": data.get("changes") or [],
+            "dropped": data.get("dropped", 0),
+            "partial": bool(data.get("partial")),
+            "stale": cv is not None and data.get("cv_digest") != cv.digest,
+            "digest": data.get("cv_digest"),
+            "model": data.get("model"),
+            "prompt_version": data.get("prompt_version"),
+            "cost_usd": data.get("cost_usd"),
+            "built_at": row.built_at,
+        }
+    return context
+
+
 def learning_context(
     data: dict[str, t.Any], before: dict[str, t.Any] | None, advice: dict[str, t.Any]
 ) -> dict[str, t.Any]:
@@ -637,6 +691,7 @@ def analytics_page(
             "ripe_days": analytics_calibration.RIPE_DAYS,
             "min_band": analytics_calibration.MIN_BAND,
         },
+        "cv_advice": cv_advice_context(request, session, chosen, is_current),
         "cv": {
             "href": f"/analytics/technologies?period={chosen.start.isoformat()}",
             "min": analytics_cv.MIN,
@@ -648,3 +703,46 @@ def analytics_page(
         ),
     }
     return web_templating.templates.TemplateResponse(request, "analytics.html", context)
+
+
+@router.get("/analytics/cv/advice", response_class=fastapi_responses.HTMLResponse)
+def cv_advice_block(
+    request: fastapi.Request, session: web_deps.SessionDep, period: str = ""
+) -> fastapi_responses.HTMLResponse:
+    """The block of Claude's advice on the CV alone: what the page polls while a run of
+    the button is going."""
+    _, chosen, is_current = _chosen(session, period)
+    context = {"cv_advice": cv_advice_context(request, session, chosen, is_current)}
+    return web_templating.templates.TemplateResponse(request, "_analytics_cv_advice.html", context)
+
+
+@router.post("/analytics/cv/advice", response_class=fastapi_responses.HTMLResponse)
+def ask_cv_advice(
+    request: fastapi.Request,
+    session: web_deps.SessionDep,
+    job: web_deps.AdviceJobDep,
+    settings: web_deps.SettingsDep,
+    period: t.Annotated[str, fastapi.Form()] = "",
+) -> fastapi_responses.HTMLResponse:
+    """Ask Claude now for the advice on the CV as it is, for the period of the page
+    (docs/analytics.md#the-advice-by-claude). The run goes on in the background; the
+    answer is the block, which polls until it is over."""
+    _, chosen, is_current = _chosen(session, period)
+    runner = claude_runner(request)
+    if runner is not None and profile_cv.load(settings.cv_path) is not None:
+        factory = request.app.state.session_factory
+
+        def work() -> str:
+            with factory() as own:
+                outcome = jobs_pipeline.cv_advice_now(own, settings, runner, chosen)
+            if outcome.state == analytics_cv_advice.WAITING:
+                return "Claude's usage limit is reached: nothing was asked. Try again later."
+            if outcome.state == analytics_cv_advice.NOTHING:
+                return f"Nothing was asked: {outcome.detail}."
+            if outcome.state == analytics_cv_advice.FAILED:
+                return f"Claude could not write it: {outcome.detail}."
+            return ""
+
+        job.start(chosen.start, work)
+    context = {"cv_advice": cv_advice_context(request, session, chosen, is_current)}
+    return web_templating.templates.TemplateResponse(request, "_analytics_cv_advice.html", context)
