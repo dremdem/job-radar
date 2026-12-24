@@ -321,3 +321,74 @@ def test_merged_vacancies_keep_their_mentions(session):
     dedup.merge_opportunities(session, keep, dup)
     session.commit()
     assert {skill for skill, _ in rows(session, opportunity_id=keep.id)} == {"Python", "Go"}
+
+
+# --- what Claude said ---
+
+
+def claude_analysis(session, opportunity, gaps, state="done") -> models.ClaudeAnalysis:
+    analysis = models.ClaudeAnalysis(
+        opportunity_id=opportunity.id,
+        state=state,
+        model="sonnet",
+        prompt_version="2",
+        result={"verdict": "maybe", "gaps": gaps},
+    )
+    session.add(analysis)
+    session.commit()
+    return analysis
+
+
+def test_claude_mentions_are_the_gaps_the_dictionary_knows():
+    result = {
+        "gaps": [
+            {"skill": "Kubernetes (production)", "requirement": "must_have"},
+            {"skill": "Kafka or RabbitMQ", "requirement": "nice_to_have"},
+            {"skill": "Kafka streams", "requirement": "must_have"},
+            {"skill": "Temporal", "requirement": "must_have"},
+            {"skill": "Go", "requirement": "who knows"},
+            "not a gap",
+        ]
+    }
+    found = {m.skill: (m.requirement, m.source) for m in scoring_skills.claude_mentions(result)}
+    assert found == {
+        "Kubernetes": ("required", "claude"),
+        # the strongest of the two gaps that name it
+        "Kafka": ("required", "claude"),
+        "RabbitMQ": ("nice_to_have", "claude"),
+        "Go": (None, "claude"),
+    }
+    assert scoring_skills.claude_mentions(None) == []
+    assert scoring_skills.claude_mentions({"gaps": None}) == []
+
+
+def test_claude_answer_is_stored_with_the_latest_description(session):
+    vacancy = ai_analysis_fakes.add_vacancy(session, text="We use Kubernetes and Go.")
+    scoring_skills.store_pending(session)
+    claude_analysis(session, vacancy, [{"skill": "Go", "requirement": "must_have"}], "failed")
+    assert scoring_skills.store_pending(session).snapshots == 0
+
+    analysis = claude_analysis(session, vacancy, [{"skill": "Go", "requirement": "must_have"}])
+    assert scoring_skills.store_pending(session).snapshots == 1
+    stored = rows(session, opportunity_id=vacancy.id)
+    assert stored[("Go", "claude")] == "required" and stored[("Go", "regex")] is None
+    snapshot = snapshot_of(session, vacancy)
+    assert snapshot.skills_version == f"{profile_skills.VERSION}+claude{analysis.id}"
+    assert scoring_skills.store_pending(session).snapshots == 0
+    # Claude read the description with its meaning: its answer comes first
+    answer = scoring_skills.resolved(session.query(models.OpportunitySkill).all())
+    assert answer == {"Kubernetes": None, "Go": "required"}
+
+    # a new description of the vacancy takes the answer over
+    record = session.query(models.SourceRecord).filter_by(opportunity_id=vacancy.id).one()
+    newer, _ = dedup.add_snapshot(session, record, "We use Kubernetes, Go and Kafka.")
+    session.commit()
+    assert scoring_skills.store_pending(session).snapshots == 2
+    assert ("Go", "claude") in rows(session, snapshot_id=newer.id)
+    assert ("Go", "claude") not in rows(session, snapshot_id=snapshot.id)
+
+    # and a newer analysis replaces the older one
+    claude_analysis(session, vacancy, [{"skill": "Kafka", "requirement": "nice_to_have"}])
+    assert scoring_skills.store_pending(session).snapshots == 1
+    stored = rows(session, snapshot_id=newer.id)
+    assert stored[("Kafka", "claude")] == "nice_to_have" and ("Go", "claude") not in stored

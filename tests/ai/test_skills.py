@@ -148,3 +148,59 @@ def test_sort_links_on_the_page(client, session):
     assert 'href="/skills?sort=must&dir=asc&days=0&scope=all"' in page
     assert 'href="/skills?sort=nice&dir=desc&days=0&scope=all"' in page
     assert "▼" in page
+
+
+def test_unknown_terms_are_what_claude_names_and_the_dictionary_does_not_know(session):
+    first = ai_analysis_fakes.add_vacancy(session, title="Backend A")
+    second = ai_analysis_fakes.add_vacancy(session, title="Backend B")
+    claude(
+        session,
+        first,
+        [
+            gap("Temporal (workflow engine)"),
+            gap("temporal"),
+            gap("Kubernetes in production"),
+            gap("Fintech domain experience"),
+            gap("5+ years of leading teams"),
+            gap("Zig", must=False),
+        ],
+    )
+    claude(session, second, [gap("Temporal: durable workflows"), gap("Go / Golang")])
+
+    report = ai_skills.build_report(session, profile_stack.Profile())
+    terms = {term.name: term for term in report.unknown}
+    # in the dictionary, or not a technology at all: not listed
+    assert set(terms) == {"Temporal", "Zig"}
+    # counted once per vacancy, the most frequent first
+    assert [term.name for term in report.unknown] == ["Temporal", "Zig"]
+    assert terms["Temporal"].vacancies == 2 and terms["Zig"].vacancies == 1
+    assert {e.opportunity_id for e in terms["Temporal"].examples} == {first.id, second.id}
+    # the gap report itself is as before: unknown names are still rows of it
+    assert {"Temporal", "Kubernetes", "Go"} <= {row.name for row in report.rows}
+
+
+def test_unknown_terms_follow_the_period_and_the_scope(session):
+    old = ai_analysis_fakes.add_vacancy(session, title="Old")
+    old.created_at = dt.datetime.now(dt.UTC) - dt.timedelta(days=60)
+    applied = ai_analysis_fakes.add_vacancy(
+        session, title="Applied", state=models.OpportunityState.APPLIED
+    )
+    claude(session, old, [gap("Temporal")])
+    claude(session, applied, [gap("Zig")])
+
+    assert [term.name for term in ai_skills.build_report(session, None).unknown] == ["Temporal"]
+    assert ai_skills.build_report(session, None, days=30).unknown == []
+    everything = ai_skills.build_report(session, None, everything=True)
+    assert {term.name for term in everything.unknown} == {"Temporal", "Zig"}
+
+
+def test_skills_page_lists_unknown_terms(client, session):
+    o = ai_analysis_fakes.add_vacancy(session, title="Backend A")
+    assert 'id="unknown-terms"' not in client.get("/skills").text
+    claude(session, o, [gap("Temporal (workflow engine)")])
+
+    text = client.get("/skills").text
+    assert 'id="unknown-terms"' in text
+    section = text.split('id="unknown-terms"')[1]
+    assert "Temporal" in section and f"/opportunities/{o.id}" in section
+    assert "skills.yaml" in section

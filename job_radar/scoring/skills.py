@@ -8,10 +8,12 @@ is asked.
 
 ``store_pending`` writes the mentions down as ``OpportunitySkill`` rows for every
 snapshot that has none yet, or has them from another version of the dictionary, and
-adds what the local model said about the technologies it was asked about
-(``DescriptionAnalysis.stack``). ``JobSnapshot.skills_version`` remembers what a
-snapshot was read with, so the next run skips it. ``resolved`` turns the rows of one
-snapshot into one answer per skill. See docs/skills.md#mentions.
+adds what the models said: the local one about the technologies it was asked about
+(``DescriptionAnalysis.stack``), Claude about what the CV lacks (the ``gaps`` of a
+``ClaudeAnalysis``, stored with the latest description of the vacancy).
+``JobSnapshot.skills_version`` remembers what a snapshot was read with, so the next run
+skips it. ``resolved`` turns the rows of one snapshot into one answer per skill. See
+docs/skills.md#mentions.
 
 Usage:
     import job_radar.scoring.skills as scoring_skills
@@ -20,6 +22,7 @@ Usage:
 import bisect
 import dataclasses
 import re
+import typing as t
 
 import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
@@ -31,7 +34,9 @@ import job_radar.profile.stack as profile_stack
 # Where a mention comes from.
 REGEX = "regex"
 LOCAL = "local"
-SOURCES = (REGEX, LOCAL)
+CLAUDE = "claude"
+# in the order of trust: a later one overrides an earlier one in ``resolved``
+SOURCES = (REGEX, LOCAL, CLAUDE)
 # What a mention says about the skill; ``None`` is "named, and no more is known".
 REQUIRED = "required"
 NICE = "nice_to_have"
@@ -266,11 +271,34 @@ def local_mentions(analysis: models.DescriptionAnalysis | None) -> list[Mention]
     return found
 
 
-def version(analysis: models.DescriptionAnalysis | None) -> str:
-    """What the stored mentions of a snapshot depend on: the dictionary, and whether the
-    local model has answered. A snapshot whose ``skills_version`` differs is read again."""
-    answered = analysis is not None and analysis.stack is not None
-    return profile_skills.VERSION + ("+local" if answered else "")
+_CLAUDE_REQUIREMENT = {"must_have": REQUIRED, "nice_to_have": NICE}
+
+
+def claude_mentions(result: dict[str, t.Any] | None) -> list[Mention]:
+    """The gaps of a Claude analysis that name entries of the dictionary: Claude lists
+    what the vacancy asks for and the CV lacks, as a must-have or a nice-to-have. A gap
+    can name several entries ("Kafka or RabbitMQ"); an entry named by several gaps keeps
+    the strongest statement."""
+    found: dict[str, str | None] = {}
+    for gap in (result or {}).get("gaps") or []:
+        if not isinstance(gap, dict):
+            continue
+        requirement = _CLAUDE_REQUIREMENT.get(gap.get("requirement"))
+        for skill in profile_skills.mentioned(str(gap.get("skill") or "")):
+            if skill.name not in found or _STRENGTH[requirement] > _STRENGTH[found[skill.name]]:
+                found[skill.name] = requirement
+    return [Mention(name, requirement, CLAUDE) for name, requirement in found.items()]
+
+
+def version(local: bool = False, claude: int | None = None) -> str:
+    """What the stored mentions of a snapshot depend on: the dictionary, whether the
+    local model has answered about the stack, and which Claude analysis is among them.
+    A snapshot whose ``skills_version`` differs is read again."""
+    return (
+        profile_skills.VERSION
+        + ("+local" if local else "")
+        + (f"+claude{claude}" if claude is not None else "")
+    )
 
 
 def store(
@@ -278,13 +306,19 @@ def store(
     snapshot: models.JobSnapshot,
     opportunity_id: int,
     analysis: models.DescriptionAnalysis | None = None,
+    claude: models.ClaudeAnalysis | None = None,
 ) -> int:
-    """Replace the stored mentions of one snapshot with what it says now. Returns how
-    many were stored; the caller commits."""
+    """Replace the stored mentions of one snapshot with what it says now, with the
+    local model's answer about it and, for the latest description of a vacancy, with
+    Claude's. Returns how many were stored; the caller commits."""
     session.execute(
         sa.delete(models.OpportunitySkill).where(models.OpportunitySkill.snapshot_id == snapshot.id)
     )
-    mentions = extract(snapshot.raw_text) + local_mentions(analysis)
+    mentions = (
+        extract(snapshot.raw_text)
+        + local_mentions(analysis)
+        + claude_mentions(claude.result if claude is not None else None)
+    )
     session.add_all(
         models.OpportunitySkill(
             snapshot_id=snapshot.id,
@@ -295,7 +329,10 @@ def store(
         )
         for mention in mentions
     )
-    snapshot.skills_version = version(analysis)
+    snapshot.skills_version = version(
+        analysis is not None and analysis.stack is not None,
+        claude.id if claude is not None else None,
+    )
     return len(mentions)
 
 
@@ -309,16 +346,26 @@ class Stats:
     left: int = 0
 
 
-def pending(session: sa_orm.Session) -> list[tuple[int, int]]:
-    """(snapshot id, opportunity id) of the snapshots whose mentions are missing or were
-    stored with another dictionary or before the local model answered, newest first: a
-    run with a limit then covers the vacancies of the current period."""
+def pending(session: sa_orm.Session) -> list[tuple[int, int, int | None]]:
+    """(snapshot id, opportunity id, id of the Claude analysis to store with it) of the
+    snapshots whose mentions are missing or out of date: stored with another dictionary,
+    before the local model answered, or before Claude did. Newest first: a run with a
+    limit then covers the vacancies of the current period."""
     answered = {
-        snapshot_id: stack is not None
+        snapshot_id
         for snapshot_id, stack in session.execute(
             sa.select(models.DescriptionAnalysis.snapshot_id, models.DescriptionAnalysis.stack)
         )
+        if stack is not None
     }
+    # Claude analyses a vacancy, not a snapshot: its answer goes with the latest one.
+    claude = dict(
+        session.execute(
+            sa.select(models.ClaudeAnalysis.opportunity_id, sa.func.max(models.ClaudeAnalysis.id))
+            .where(models.ClaudeAnalysis.state == "done")
+            .group_by(models.ClaudeAnalysis.opportunity_id)
+        ).all()
+    )
     rows = session.execute(
         sa.select(
             models.JobSnapshot.id,
@@ -327,12 +374,15 @@ def pending(session: sa_orm.Session) -> list[tuple[int, int]]:
         )
         .join(models.SourceRecord, models.SourceRecord.id == models.JobSnapshot.source_record_id)
         .order_by(models.JobSnapshot.id.desc())
-    )
-    return [
-        (snapshot_id, opportunity_id)
-        for snapshot_id, opportunity_id, stored in rows
-        if stored != profile_skills.VERSION + ("+local" if answered.get(snapshot_id, False) else "")
-    ]
+    ).all()
+    due = []
+    seen: set[int] = set()
+    for snapshot_id, opportunity_id, stored in rows:
+        analysis_id = claude.get(opportunity_id) if opportunity_id not in seen else None
+        seen.add(opportunity_id)
+        if stored != version(snapshot_id in answered, analysis_id):
+            due.append((snapshot_id, opportunity_id, analysis_id))
+    return due
 
 
 def store_pending(
@@ -346,14 +396,15 @@ def store_pending(
         session.commit()
     todo = pending(session)
     stats = Stats(left=max(0, len(todo) - limit) if limit is not None else 0)
-    for n, (snapshot_id, opportunity_id) in enumerate(todo[:limit], start=1):
+    for n, (snapshot_id, opportunity_id, claude_id) in enumerate(todo[:limit], start=1):
         snapshot = session.get(models.JobSnapshot, snapshot_id)
         analysis = session.scalar(
             sa.select(models.DescriptionAnalysis).where(
                 models.DescriptionAnalysis.snapshot_id == snapshot_id
             )
         )
-        stats.mentions += store(session, snapshot, opportunity_id, analysis)
+        claude = session.get(models.ClaudeAnalysis, claude_id) if claude_id is not None else None
+        stats.mentions += store(session, snapshot, opportunity_id, analysis, claude)
         stats.snapshots += 1
         if n % BATCH == 0:
             session.commit()
@@ -362,8 +413,8 @@ def store_pending(
 
 
 def resolved(rows: list[models.OpportunitySkill]) -> dict[str, str | None]:
-    """One answer per skill from the rows of one snapshot: what the local model said
-    where it was asked, what the text says otherwise."""
+    """One answer per skill from the rows of one snapshot: Claude's where it named the
+    skill, the local model's where it was asked, what the text says otherwise."""
     found: dict[str, str | None] = {}
     for row in sorted(rows, key=lambda row: SOURCES.index(row.source)):
         found[row.skill] = row.requirement

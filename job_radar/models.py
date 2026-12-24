@@ -542,7 +542,7 @@ class OpportunitySkill(Base):
     skill: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String(64), index=True)
     # required / nice_to_have / alternative / not_needed; None: named, no more is known
     requirement: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(16))
-    # regex (read from the text) / local (the local model's answer)
+    # regex (read from the text) / local (the local model's answer) / claude (its gaps)
     source: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String(8))
 
 
