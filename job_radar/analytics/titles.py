@@ -7,9 +7,9 @@ their titles say.
 and format rules, the average score and how many went on to Interested or Applied. The
 same for seniority and main language. Shares are compared with the period before and with
 the average of the ``PREVIOUS`` periods before: a role or a title word whose share grew
-well above that average is ``rising``. Titles no rule matches are listed, so a rule can be
-added. Like the other cohort sections it is live: counted from the data as it is now and
-never stored. See docs/analytics.md#who-is-wanted.
+well above that average is ``rising`` (the rule is ``analytics.trends``). Titles no rule
+matches are listed, so a rule can be added. Like the other cohort sections it is live:
+counted from the data as it is now and never stored. See docs/analytics.md#who-is-wanted.
 
 Usage:
     import job_radar.analytics.titles as analytics_titles
@@ -25,17 +25,16 @@ import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.periods as analytics_periods
+import job_radar.analytics.trends as analytics_trends
 import job_radar.models as models
 import job_radar.profile.titles as profile_titles
 import job_radar.review.reasons as review_reasons
 
 _STATE = models.OpportunityState
-# How many periods before this one the average is taken over.
-PREVIOUS = 4
-# A share is rising when it is at least this many times the average before ...
-RISING_FACTOR = 1.5
-# ... and stands on at least this many vacancies, so one new title is not a trend.
-RISING_MIN = 3
+# The rule of a rising share, see ``analytics.trends``.
+PREVIOUS = analytics_trends.PREVIOUS
+RISING_FACTOR = analytics_trends.FACTOR
+RISING_MIN = analytics_trends.MIN
 # How many languages, rising words and unmatched titles are listed.
 TOP_LANGUAGES = 8
 TOP_WORDS = 10
@@ -65,40 +64,10 @@ def words(title: str) -> set[str]:
     return {word for word in found if len(word) > 1 and not word.isdigit() and word not in STOP}
 
 
-def _share(count: int, total: int) -> float:
-    return round(100 * count / total, 1) if total else 0.0
-
-
 def _passed(state: models.OpportunityState, auto_ignore_reason: str | None) -> bool:
     if state is not _STATE.AUTO_IGNORE:
         return True
     return review_reasons.from_rule(auto_ignore_reason).group not in NOT_PASSED
-
-
-def _earlier(period: analytics_periods.Period) -> list[analytics_periods.Period]:
-    """The ``PREVIOUS`` periods before this one, the nearest first; none for a run of days
-    that is not a period of the settings."""
-    length = analytics_periods.length_of(period)
-    found: list[analytics_periods.Period] = []
-    while length and len(found) < PREVIOUS:
-        found.append(analytics_periods.previous(length, found[-1] if found else period))
-    return found
-
-
-def _compared(
-    count: int, total: int, before: list[tuple[int, int]]
-) -> tuple[float | None, float | None, bool]:
-    """The share in the period before, the average share over the periods before that
-    had vacancies, and whether the share now is rising against that average. ``before``
-    is (count, total) per earlier period, the nearest first."""
-    shares = [100 * n / size for n, size in before if size]
-    if not shares:
-        return None, None, False
-    average = statistics.fmean(shares)
-    now = 100 * count / total if total else 0.0
-    rising = count >= RISING_MIN and now >= RISING_FACTOR * average and now > average
-    last = _share(*before[0]) if before[0][1] else None
-    return last, round(average, 1), rising
 
 
 def build(
@@ -106,7 +75,7 @@ def build(
 ) -> dict[str, t.Any]:
     """The roles, seniorities and languages of the period with their counts and shares,
     the rising words and the unmatched titles, as JSON-ready data."""
-    periods = [period, *_earlier(period)]
+    periods = [period, *analytics_trends.earlier(period)]
     bounds = [p.bounds(tz) for p in periods]
     totals = [0] * len(periods)
     roles = [collections.Counter[str]() for _ in periods]
@@ -156,15 +125,15 @@ def build(
         before = [
             (counter[key], size) for counter, size in zip(counters[1:], totals[1:], strict=True)
         ]
-        last, average, rising = _compared(count, total, before)
+        trend = analytics_trends.compare(count, total, before)
         return {
             "key": key,
             "label": label,
             "count": count,
-            "share": _share(count, total),
-            "share_before": last,
-            "share_average": average,
-            "rising": rising,
+            "share": analytics_trends.share(count, total),
+            "share_before": trend.before,
+            "share_average": trend.average,
+            "rising": trend.rising,
         }
 
     order = list(profile_titles.ROLES)

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set name = technology ~ (" + " ~ other if other else "") %}
+{% set base = "/analytics/technologies?period=" ~ period.start.isoformat() ~ "&technology=" ~ (technology | urlencode) ~ ("&with=" ~ (other | urlencode) if other else "") ~ ("&role=" ~ role if role else "") %}
+{% block title %}{{ name }} · Analytics · Job Radar{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ name }} · {{ period.label }}</h1>
+    <p class="page-sub">The vacancies that arrived in this period and whose description names {{ name | replace(" + ", " and ") }}{% if role_label %}, with the role {{ role_label }} by the title{% endif %}: the ones counted in Technologies on <a href="/analytics?period={{ period.start.isoformat() }}{% if role %}&amp;role={{ role }}{% endif %}#section-technologies">Analytics</a>, newest first. Details: docs/analytics.md.</p>
+  </div>
+</div>
+<nav class="desc-switch period-switch mb-2" aria-label="Asked as">
+  <a href="{{ base }}"{% if not requirement %} class="active" aria-current="true"{% endif %}>All</a>
+  {% for key, label in asked_as.items() %}
+  <a href="{{ base }}&amp;requirement={{ key }}"{% if key == requirement %} class="active" aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% if vacancies %}
+<p class="small muted" id="vacancies-count">{{ vacancies | length }} vacanc{{ "y" if vacancies | length == 1 else "ies" }}.</p>
+<div class="table-wrap"><table class="table data-table align-top mb-0">
+  <thead><tr><th>Arrived</th><th>Vacancy</th><th>Company</th><th>Location</th><th title="What the description says about {{ technology }}">{{ technology }}</th><th class="text-end">Score</th><th>Now</th></tr></thead>
+  <tbody>
+  {% for o, asked in vacancies %}
+  <tr>
+    <td class="text-nowrap">{{ o.created_at | local("%d.%m %H:%M") }}</td>
+    <td><a href="/opportunities/{{ o.id }}">{{ o.title }}</a></td>
+    <td>{{ o.company.name if o.company else "—" }}</td>
+    <td>{{ o.location or "—" }}</td>
+    <td>{{ (asked | replace("_", " ")) if asked else "named" }}</td>
+    <td class="text-end">{{ "%.1f"|format(o.score) if o.score is not none else "—" }}</td>
+    <td class="text-nowrap">{{ o.state.value | replace("_", "-") }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="muted" id="vacancies-empty">No vacancy here.</p>
+{% endif %}
+{% endblock %}

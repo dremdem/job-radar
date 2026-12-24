@@ -4,13 +4,15 @@
 period that contains this day: its stored report, or a live count when there is none.
 The picker lists the current period and the stored ones of the length chosen in Settings.
 ``?sort=<column>`` sorts the tables of the Sources section.
+``?role=<key>`` narrows the Technologies section to the vacancies of one role.
 ``GET /analytics/vacancies?period=...&group=...`` lists the vacancies behind one number
-of the Vacancies section.
+of the Vacancies section, ``GET /analytics/technologies?period=...&technology=...`` the
+ones behind a number of the Technologies section.
 
 The numbers come from ``analytics.reports``; this module only prepares what the templates
 draw, one ``<section>_context`` per section that needs more than its numbers: the small
 charts of the dynamics, ``funnel`` rows, sorted source rows, the bars of the ignore
-reasons, the chart of the applications.
+reasons, the chart of the applications, the tables of the technologies.
 See docs/analytics.md.
 
 Usage:
@@ -33,11 +35,16 @@ import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.analytics.sources as analytics_sources
+import job_radar.analytics.technologies as analytics_technologies
 import job_radar.analytics.titles as analytics_titles
 import job_radar.analytics.totals as analytics_totals
+import job_radar.analytics.trends as analytics_trends
 import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
+import job_radar.profile.skills as profile_skills
+import job_radar.profile.titles as profile_titles
 import job_radar.review.reasons as review_reasons
+import job_radar.scoring.skills as scoring_skills
 import job_radar.web.charts as web_charts
 import job_radar.web.deps as web_deps
 import job_radar.web.templating as web_templating
@@ -385,6 +392,61 @@ def titles_context(data: dict[str, t.Any]) -> dict[str, t.Any]:
     }
 
 
+# How many technologies the first table of the Technologies section has, and how many
+# of a category its closed line names.
+TECHNOLOGIES_LISTED = 20
+CATEGORY_NAMED = 3
+# What the list behind a number can be narrowed to: requirement -> label.
+ASKED_AS = {scoring_skills.REQUIRED: "Required", scoring_skills.NICE: "Nice to have"}
+
+
+@dataclasses.dataclass(frozen=True)
+class Category:
+    """One category of the skills dictionary in the Technologies section: the entries of
+    the period that belong to it, the most asked first."""
+
+    key: str
+    label: str
+    technology: bool
+    rows: list[dict[str, t.Any]]
+
+
+def technologies_context(
+    period: analytics_periods.Period, data: dict[str, t.Any]
+) -> dict[str, t.Any]:
+    """What the Technologies section draws: the most asked technologies, every entry by
+    category, each with its bar (in % of the most asked one), the roles to narrow by and
+    the start of the links to the lists."""
+    start = period.start.isoformat()
+    role = data["role"]
+    top = max((row["count"] for row in data["rows"]), default=0)
+    rows = [
+        row | {"width": round(100 * row["count"] / top, 1) if top else 0.0} for row in data["rows"]
+    ]
+    categories = [
+        Category(
+            key,
+            label,
+            key not in profile_skills.NOT_TECHNOLOGY,
+            [row for row in rows if row["category"] == key],
+        )
+        for key, label in profile_skills.CATEGORIES.items()
+    ]
+    return {
+        "data": data,
+        "top": [row for row in rows if row["technology"]][:TECHNOLOGIES_LISTED],
+        "categories": [category for category in categories if category.rows],
+        "named": CATEGORY_NAMED,
+        "href": f"/analytics/technologies?period={start}",
+        "role_query": f"&role={role}" if role else "",
+        "roles_href": f"/analytics?period={start}",
+        "top_size": analytics_technologies.TOP,
+        "pair_min": analytics_technologies.PAIR_MIN,
+        "factor": analytics_trends.FACTOR,
+        "minimum": analytics_trends.MIN,
+    }
+
+
 def _chosen(session: sa_orm.Session, period: str) -> tuple[str, analytics_periods.Period, bool]:
     """The length from Settings, the period that contains the day asked for (the current
     one for a bad or future day) and whether it is the current one."""
@@ -420,14 +482,62 @@ def analytics_vacancies_page(
     return web_templating.templates.TemplateResponse(request, "analytics_vacancies.html", context)
 
 
+@router.get("/analytics/technologies", response_class=fastapi_responses.HTMLResponse)
+def analytics_technologies_page(
+    request: fastapi.Request,
+    session: web_deps.SessionDep,
+    period: str = "",
+    technology: str = "",
+    role: str = "",
+    requirement: str = "",
+    other: t.Annotated[str, fastapi.Query(alias="with")] = "",
+) -> fastapi_responses.HTMLResponse:
+    """The vacancies behind one number of the Technologies section."""
+    skill = profile_skills.by_name(technology)
+    together = profile_skills.by_name(other) if other else None
+    known = skill is not None and (together is not None or not other)
+    if not known or (role and role not in profile_titles.ROLES):
+        raise fastapi.HTTPException(status_code=404, detail="Unknown technology or role")
+    if requirement and requirement not in ASKED_AS:
+        raise fastapi.HTTPException(status_code=404, detail="Unknown requirement")
+    _, chosen, is_current = _chosen(session, period)
+    context = {
+        "period": chosen,
+        "is_current": is_current,
+        "technology": skill.name,
+        "other": together.name if together else "",
+        "role": role,
+        "role_label": profile_titles.ROLES.get(role, ""),
+        "requirement": requirement,
+        "asked_as": ASKED_AS,
+        "vacancies": analytics_technologies.listing(
+            session,
+            chosen,
+            skill.name,
+            role=role or None,
+            requirement=requirement or None,
+            other=together.name if together else None,
+        ),
+    }
+    return web_templating.templates.TemplateResponse(
+        request, "analytics_technologies.html", context
+    )
+
+
 @router.get("/analytics", response_class=fastapi_responses.HTMLResponse)
 def analytics_page(
-    request: fastapi.Request, session: web_deps.SessionDep, period: str = "", sort: str = ""
+    request: fastapi.Request,
+    session: web_deps.SessionDep,
+    period: str = "",
+    sort: str = "",
+    role: str = "",
 ) -> fastapi_responses.HTMLResponse:
     length, chosen, is_current = _chosen(session, period)
     current = analytics_periods.current(length)
     report = analytics_reports.load(session, chosen)
-    previous = analytics_reports.load(session, analytics_periods.previous(length, chosen))
+    previous = analytics_reports.load(
+        session, analytics_periods.previous(length, chosen), before=True
+    )
     stored = analytics_reports.stored_periods(session, length)[:PICKER]
     context = {
         "report": report,
@@ -448,6 +558,12 @@ def analytics_page(
             report.data["ignore_reasons"], previous.data["ignore_reasons"]
         ),
         "titles": titles_context(report.data["titles"]),
+        "technologies": technologies_context(
+            chosen,
+            analytics_technologies.build(session, chosen, role=role)
+            if role in profile_titles.ROLES
+            else report.data["technologies"],
+        ),
         "applications": applications_context(
             report.data["applications"], previous.data["applications"]
         ),

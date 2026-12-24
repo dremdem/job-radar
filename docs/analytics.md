@@ -9,6 +9,8 @@ The sections follow the search as a funnel ([#99](https://github.com/dremdem/job
 - **by the date of the event**: what happened in the period, whatever it happened to. These are **Totals** and, over many periods, **Dynamics**;
 - **by cohort**: what became of the things that started in the period, followed to today. These are **Vacancies of the period**, **Sources**, **Ignore reasons** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
 
+Two more sections look at the market the sources show, not at the search ([#104](https://github.com/dremdem/job-radar/issues/104), [#105](https://github.com/dremdem/job-radar/issues/105)): **Who is wanted** reads the titles of the vacancies that arrived in the period, **Technologies** counts what their descriptions ask for.
+
 ## Period
 
 **Settings → Analytics → Period**: week (the default), two weeks or month.
@@ -64,6 +66,7 @@ Changing the period in Settings keeps the reports already stored. The page shows
 ## The page
 
 - **Period picker**: the current period first, then the stored periods of the chosen length, newest first. `?period=2026-12-01` opens the period that contains this day.
+- `?sort=<column>` sorts the tables of [Sources](#sources); `?role=<key>` narrows [Technologies](#by-role) to one role.
 - **A line under it** says what you are looking at: counted live, or a stored report and when it was built.
 - **Previous**: every number is shown next to the same number of the period before, taken from its stored report, or counted live when there is none. For the current period the comparison is an unfinished period against a whole one, and the page says so.
 
@@ -303,6 +306,57 @@ Title words are the words of the titles in lower case, each once per title, with
 
 Counted as Other and listed under the tables (the first 50), each with a link to the vacancy. A kind that keeps coming back is worth a [rule](#how-to-add-a-rule).
 
+## Technologies
+
+Which technologies the vacancies of the period ask for, and what is moving. The section is **live**. It counts the [mentions](skills.md#mentions) stored for every description: no description is read again and no model is asked.
+
+### What is counted
+
+- **The vacancies that arrived in the period and have a description that was read**, auto-ignored ones included. A vacancy without a description (an alert mail that only has a title) cannot say what it asks for, so it is left out: the first line of the section says how many of those that arrived are counted. Every share is a share of the counted ones.
+- **A vacancy counts once**, however many sources showed it and however many times its text changed: the latest description that was read speaks for it. A vacancy posted again in a later period is the same vacancy and stays in the period it first arrived in.
+- **One answer per technology and vacancy**: Claude's where it named the technology, the local model's where it was asked, what the text says otherwise ([Mentions](skills.md#mentions)). A technology the local model found to be another team's stack (`not_needed`) is not counted.
+- **Technologies** are the entries of the [dictionary](skills.md#the-dictionary) outside the categories Practices, Soft skills and Domains. Those three are listed apart, at the end of the section, and never stand in the top, the trends or the pairs.
+
+As in [Who is wanted](#who-is-wanted), the numbers describe your sources and searches: with a search for Python nearly every description names Python. Read the shares against each other and against the periods before.
+
+### By role
+
+The row of roles above the tables narrows everything in the section to the vacancies whose title has this role ([Titles](#titles)): `?role=backend`. The demand for Backend differs from the demand for Data; the roles are listed with the number of counted vacancies, the largest first. The periods before are narrowed the same way, so the trend of a role is compared with the same role.
+
+### The columns
+
+| Column | Meaning |
+|---|---|
+| # | The place among the technologies of the period by the number of vacancies; technologies with the same number share a place |
+| Vacancies, Share | How many counted vacancies name the technology, and the share of the counted ones. The share is the main number: periods differ in size |
+| Required, Nice | In how many of them it is a requirement, and in how many a nice-to-have. The rest name it without saying which |
+| Before | The share in the period before |
+| In profile | known / learnable / blocker from your [profile](skills.md), "not listed" otherwise |
+
+Every count is a link to the vacancies behind it (`/analytics/technologies?period=…&technology=…`), newest first.
+
+The first table has the twenty most asked technologies. **By category** has every technology that was named, one table per category of the dictionary (Languages, Frameworks and libraries, Databases, …), so that a family is read together: the frameworks against each other, the clouds against each other.
+
+### Trend
+
+The share of a technology is compared with its **average share over the four periods before** (periods without counted vacancies are left out; with nothing before, there is no trend):
+
+- **Rising** (▲): the share is at least 1.5 times the average, on at least 3 vacancies of this period.
+- **Falling** (▼): the share is at most the average divided by 1.5, and at its average share the technology would stand on at least 3 vacancies of this period. A technology nobody named this time is falling too, and is listed with 0.
+
+The minimum keeps two vacancies from making a trend in either direction, and a small current period from calling everything falling. Shares are compared, not counts, so an unfinished period can be read against whole ones. The same rule marks the roles and title words of Who is wanted (`analytics/trends.py`).
+
+**New in the top 10** is the headline of a period: the technologies that are among the ten most asked now, on at least 3 vacancies, and were not in the period before.
+
+### Pairs
+
+The ten pairs of technologies most often named in the same description, with the number of vacancies (a link to them) and the share. Two rules keep the list from saying the obvious:
+
+- a technology that more than half of the counted vacancies name is left out: it goes with everything;
+- a technology and its parent in the dictionary (FastAPI and Python) are not a pair.
+
+A pair needs at least 3 vacancies.
+
 ## Titles
 
 Who is wanted is read from the vacancy title: its **role**, its **seniority** and its **main language**. The rules are data, in `job_radar/profile/titles.yaml`, next to the [skills dictionary](skills.md#the-dictionary).
@@ -372,8 +426,10 @@ Rules every chart follows:
 | `analytics/applications.py` | The Applications section (live) |
 | `analytics/titles.py` | The Who is wanted section (live): the titles of a period by role, seniority and language, compared with the periods before |
 | `profile/titles.py`, `profile/titles.yaml` | The rules that read a title |
+| `analytics/technologies.py` | The Technologies section (live): the stored skill mentions of a period per technology, by role, with trends and pairs; the list behind each number |
+| `analytics/trends.py` | The rule of rising and falling shares, used by Who is wanted and Technologies |
 | `history/sent.py` | What an application is: confirmed applications and vacancies marked applied, joined |
 | `history/answers.py` | What an answer is, and which application it belongs to |
 | `web/routes/analytics.py`, `web/charts.py` | The page and the chart geometry |
 
-A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports; `composed=True` says a live section only reads the stored reports of the others, so the page does not mark it as counted now. Raise its `version` when a stored section counts something new.
+A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports; `composed=True` says a live section only reads the stored reports of the others, so the page does not mark it as counted now. Raise its `version` when a stored section counts something new. `own_trend=True` says the section compares itself with the periods before, so the page does not count it a second time for the period before.

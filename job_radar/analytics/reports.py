@@ -27,6 +27,7 @@ import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.sources as analytics_sources
+import job_radar.analytics.technologies as analytics_technologies
 import job_radar.analytics.titles as analytics_titles
 import job_radar.analytics.totals as analytics_totals
 import job_radar.analytics.vacancies as analytics_vacancies
@@ -60,6 +61,9 @@ class Section:
     # A live section put together from the stored reports of other sections: on a stored
     # report the page does not mark it as counted from the data as it is now.
     composed: bool = False
+    # Compares itself with the periods before: the page does not need it counted once
+    # more for the period before (``load`` with ``before=True`` leaves it out).
+    own_trend: bool = False
 
     def current(self, row: models.AnalyticsReport | None) -> bool:
         """Whether this stored row holds what the section counts now."""
@@ -76,7 +80,15 @@ SECTIONS: list[Section] = [
     Section("ignore_reasons", "Ignore reasons", analytics_ignore_reasons.build, live=True),
     Section("applications", "Applications of the period", analytics_applications.build, live=True),
     # the market after the search: every vacancy that arrived, by what its title says
-    Section("titles", "Who is wanted", analytics_titles.build, live=True),
+    Section("titles", "Who is wanted", analytics_titles.build, live=True, own_trend=True),
+    # and by what its description asks for
+    Section(
+        "technologies",
+        "Technologies",
+        analytics_technologies.build,
+        live=True,
+        own_trend=True,
+    ),
 ]
 
 
@@ -197,19 +209,23 @@ def load(
     *,
     now: dt.datetime | None = None,
     tz: dt.tzinfo | None = None,
+    before: bool = False,
 ) -> Report:
     """The stored report of a finished period, or a live count when there is none or the
     period is not over. A live section, and a section missing from a stored report or
-    stored by an older version of the section, is counted now."""
+    stored by an older version of the section, is counted now. ``before`` says the report
+    is wanted as the period before of the one shown: the sections that compare themselves
+    with the periods before (``own_trend``) are not in it."""
     rows = _rows(session, period) if period.finished(now, tz) else {}
     by_key = {section.key: section for section in SECTIONS}
     rows = {key: row for key, row in rows.items() if key in by_key and by_key[key].current(row)}
-    if not rows:
-        return Report(period, compute(session, period, tz))
     data = {
         section.key: rows[section.key].data
         if section.key in rows
         else section.build(session, period, tz)
         for section in SECTIONS
+        if not (before and section.own_trend)
     }
+    if not rows:
+        return Report(period, data)
     return Report(period, data, built_at=max(row.built_at for row in rows.values()))

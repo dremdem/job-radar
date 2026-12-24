@@ -665,3 +665,184 @@ def test_titles_section_shows_roles_seniority_languages_and_unmatched_titles(cli
     other = section.split('id="titles-other"')[1]
     assert "1 title no rule matches" in other and "Chef de partie" in other
     assert "titles.yaml" in other
+
+
+def described(session, title: str, skills: dict[str, str | None], n: int) -> models.Opportunity:
+    """A vacancy of the current period with a description that names these skills."""
+    opportunity = models.Opportunity(
+        title=title,
+        company=dedup.get_or_create_company(session, "Acme"),
+        created_at=dt.datetime.now(dt.UTC),
+    )
+    session.add(opportunity)
+    session.flush()
+    record = models.SourceRecord(
+        source_type=models.SourceType.HIMALAYAS, external_id=f"tech-{n}", opportunity=opportunity
+    )
+    snapshot = models.JobSnapshot(
+        source_record=record, raw_text="text", content_hash=f"tech-{n}", skills_version="test"
+    )
+    session.add_all([record, snapshot])
+    session.flush()
+    for name, requirement in skills.items():
+        session.add(
+            models.OpportunitySkill(
+                snapshot_id=snapshot.id,
+                opportunity_id=opportunity.id,
+                skill=name,
+                requirement=requirement,
+                source="regex",
+            )
+        )
+    return opportunity
+
+
+def technologies(session) -> list[models.Opportunity]:
+    found = [
+        described(session, "Backend Engineer", {"Python": "required", "C++": None}, 1),
+        described(session, "Backend Engineer", {"Python": "required", "Kafka": "nice_to_have"}, 2),
+        described(session, "Data Engineer", {"Python": None, "Spark": "required"}, 3),
+        described(session, "Data Engineer", {"Teamwork": None}, 4),
+    ]
+    session.add(
+        models.Opportunity(
+            title="Backend Engineer",
+            company=dedup.get_or_create_company(session, "Acme"),
+            created_at=dt.datetime.now(dt.UTC),
+        )
+    )
+    session.commit()
+    return found
+
+
+def test_technologies_section_without_descriptions(client, session):
+    section = client.get("/analytics").text.split('id="section-technologies"')[1]
+    assert "Technologies" in section
+    assert "No vacancy arrived in this period." in section
+
+    vacancy(session, dt.datetime.now(dt.UTC))
+    section = client.get("/analytics").text.split('id="section-technologies"')[1]
+    assert 'id="technologies-none"' in section
+    assert "has a description that was read" in section
+
+
+def test_technologies_section_shows_demand_with_links_to_the_vacancies(
+    client, session, profile_path
+):
+    profile_path.write_text("known: [Python]\nlearnable: [Kafka]\n")
+    technologies(session)
+    start = analytics_periods.current("week").start.isoformat()
+
+    section = client.get("/analytics").text.split('id="section-technologies"')[1]
+    assert '<span data-technologies="total">4</span> of the' in section
+    assert '<span data-technologies="arrived">5</span> vacancies' in section
+    top = section.split('id="technologies-top"')[1].split("</table>")[0]
+    python = top.split('data-technology="Python"')[1].split("</tr>")[0]
+    link = f"/analytics/technologies?period={start}&amp;technology=Python"
+    assert f'<a href="{link}" data-column="count">3</a>' in python
+    assert f'<a href="{link}&amp;requirement=required" data-column="required">2</a>' in python
+    assert '<span data-column="share">75.0%</span>' in python
+    assert 'style="width: 100.0%"' in python
+    assert '<span class="pill pill-known">known</span>' in python
+    kafka = top.split('data-technology="Kafka"')[1].split("</tr>")[0]
+    assert '<span class="pill pill-learnable">learnable</span>' in kafka
+    assert f'{link.replace("Python", "Kafka")}&amp;requirement=nice_to_have"' in kafka
+    # a name is a part of the link: it is written so that it survives
+    assert "technology=C%2B%2B" in top
+    assert "not listed" in top.split('data-technology="Spark"')[1].split("</tr>")[0]
+    # a soft skill is no technology: it is listed apart
+    assert "Teamwork" not in top
+    languages = section.split('data-category="language"')[1].split("</details>")[0]
+    assert 'data-technology="Python"' in languages and 'data-technology="Kafka"' not in languages
+    assert 'data-technology="Teamwork"' in section.split('data-category="soft_skill"')[1]
+    # nothing arrived before: no trend is claimed
+    assert 'id="technologies-trend-none"' in section
+
+
+def test_technologies_section_by_role(client, session):
+    technologies(session)
+    start = analytics_periods.current("week").start.isoformat()
+
+    section = client.get("/analytics").text.split('id="section-technologies"')[1]
+    roles = section.split('id="technologies-roles"')[1].split("</nav>")[0]
+    assert f'href="/analytics?period={start}&amp;role=data_engineer#section-technologies"' in roles
+    assert 'class="active" aria-current="true">All roles' in roles
+    assert "Backend <span" in roles and "Data Engineer <span" in roles
+
+    text = client.get(f"/analytics?period={start}&role=data_engineer").text
+    section = text.split('id="section-technologies"')[1]
+    assert '<span data-technologies="total">2</span> of the' in section
+    top = section.split('id="technologies-top"')[1].split("</table>")[0]
+    assert 'data-technology="Spark"' in top and 'data-technology="Kafka"' not in top
+    assert "technology=Spark&amp;role=data_engineer" in top
+    roles = section.split('id="technologies-roles"')[1].split("</nav>")[0]
+    assert 'class="active" aria-current="true">Data Engineer' in roles
+    # the other sections are not narrowed
+    assert '<span data-titles="total">5</span>' in text
+    # a role that is not one is no filter
+    assert '<span data-technologies="total">4</span>' in client.get("/analytics?role=nope").text
+
+
+def test_technologies_section_shows_trends_and_pairs(client, session):
+    now = dt.datetime.now(dt.UTC)
+    n = 0
+    for skills, weeks_ago, times in [
+        (["Rust", "Kafka", "Go"], 0, 3),
+        (["Go"], 0, 3),
+        (["Java", "Go"], 1, 6),
+    ]:
+        for _ in range(times):
+            n += 1
+            one = described(session, "Backend Engineer", dict.fromkeys(skills), n)
+            one.created_at = now - dt.timedelta(weeks=weeks_ago)
+    session.commit()
+    start = analytics_periods.current("week").start.isoformat()
+
+    section = client.get("/analytics").text.split('id="section-technologies"')[1]
+    rising = section.split('id="technologies-rising"')[1].split("</ul>")[0]
+    assert 'data-technology="Rust"' in rising and 'data-technology="Go"' not in rising
+    falling = section.split('id="technologies-falling"')[1].split("</ul>")[0]
+    assert 'data-technology="Java"' in falling
+    assert "New in the top 10" in section
+    headline = section.split('id="technologies-new"')[1].split("</p>")[0]
+    assert "Kafka" in headline and "Rust" in headline and "Java" not in headline
+    pairs = section.split('id="technologies-pairs"')[1].split("</table>")[0]
+    link = f"/analytics/technologies?period={start}&amp;technology=Kafka&amp;with=Rust"
+    assert f'<a href="{link}">3</a>' in pairs
+    # Go is in every description: it goes with everything
+    assert "Go" not in pairs
+
+
+def test_technology_list_page(client, session):
+    first, second, third, _ = technologies(session)
+    start = analytics_periods.current("week").start.isoformat()
+
+    text = client.get(f"/analytics/technologies?period={start}&technology=Python").text
+    assert "<h1>Python" in text and "3 vacancies." in text
+    for one in (first, second, third):
+        assert f'href="/opportunities/{one.id}"' in text
+    assert text.count("<td>required</td>") == 2 and "<td>named</td>" in text
+    required = client.get(
+        f"/analytics/technologies?period={start}&technology=Python&requirement=required"
+    ).text
+    assert "2 vacancies." in required and f'href="/opportunities/{third.id}"' not in required
+    by_role = client.get(
+        f"/analytics/technologies?period={start}&technology=Python&role=data_engineer"
+    ).text
+    assert "1 vacancy." in by_role and "Data Engineer" in by_role
+    together = client.get(
+        f"/analytics/technologies?period={start}&technology=Python&with=C%2B%2B"
+    ).text
+    assert "1 vacancy." in together and "Python + C++" in together
+    # another name of the dictionary opens the same list
+    assert "<h1>PostgreSQL" in client.get("/analytics/technologies?technology=postgres").text
+    assert 'id="vacancies-empty"' in client.get("/analytics/technologies?technology=Rust").text
+
+
+def test_technology_list_page_of_something_unknown(client):
+    assert client.get("/analytics/technologies?technology=Nope").status_code == 404
+    assert client.get("/analytics/technologies").status_code == 404
+    bad = "/analytics/technologies?technology=Python"
+    assert client.get(f"{bad}&requirement=maybe").status_code == 404
+    assert client.get(f"{bad}&role=nope").status_code == 404
+    assert client.get(f"{bad}&with=Nope").status_code == 404
