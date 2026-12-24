@@ -21,6 +21,7 @@ import typing as t
 
 import sqlalchemy.orm as sa_orm
 
+import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
@@ -582,8 +583,10 @@ def import_contacts(session: sa_orm.Session, echo: Echo) -> None:
 
 
 def build_analytics(session: sa_orm.Session, echo: Echo) -> None:
-    """Store the reports of finished periods that are missing (docs/analytics.md)."""
+    """Store the reports of finished periods that are missing, and write down the size of
+    the queue today (docs/analytics.md)."""
     built = analytics_reports.build_due(session)
+    analytics_dynamics.record(session)
     if built:
         echo(f"analytics: stored {', '.join(period.label for period in built)}")
     else:

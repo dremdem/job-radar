@@ -49,6 +49,7 @@ _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 # days or periods each gets its full name on the axis, and what each number counts.
 SMALL_CHART = (360, 130)
 NARROW_NAMES = 7
+QUEUE_LABEL = "To review at the end"
 DYNAMICS_UNITS = {
     "new": "vacancies",
     "decisions": "decisions",
@@ -66,10 +67,13 @@ class PickerItem:
     current: bool
 
 
-def day_points(by_day: list[list[t.Any]], narrow: bool = False) -> list[web_charts.Point]:
+def day_points(
+    by_day: list[list[t.Any]], narrow: bool = False, today: dt.date | None = None
+) -> list[web_charts.Point]:
     """Points for a chart by day. Every day is named on the axis up to two weeks (in a
     ``narrow`` chart up to one week, and a second week gets its day numbers); in a longer
-    period only Mondays and the 1st are, so the labels do not run together."""
+    period only Mondays and the 1st are, so the labels do not run together. A day
+    without a number is unknown, or not there yet when it comes after ``today``."""
     names = NARROW_NAMES if narrow else web_charts.LABEL_ALL
     points = []
     for iso, value in by_day:
@@ -81,7 +85,15 @@ def day_points(by_day: list[list[t.Any]], narrow: bool = False) -> list[web_char
             axis = str(day.day)
         else:
             axis = ""
-        points.append(web_charts.Point(axis, f"{name}.{day.month:02d}", value))
+        points.append(
+            web_charts.Point(
+                axis,
+                f"{name}.{day.month:02d}",
+                value or 0,
+                known=value is not None,
+                pending=value is None and today is not None and day > today,
+            )
+        )
     return points
 
 
@@ -123,31 +135,68 @@ class Series:
     days: web_charts.BarChart
 
 
+def _day_name(iso: str) -> str:
+    day = dt.date.fromisoformat(iso)
+    return f"{_WEEKDAYS[day.weekday()]} {day.day}.{day.month:02d}"
+
+
+def queue_points(rows: list[dict[str, t.Any]], months: bool = False) -> list[web_charts.Point]:
+    """``period_points`` for the size of the queue: a finished period whose last recorded
+    day is not its last day says which day the size is of."""
+    points = period_points(rows, analytics_dynamics.QUEUE, months)
+    named = []
+    for row, point in zip(rows, points, strict=True):
+        end = dt.date.fromisoformat(row["end"]) - dt.timedelta(days=1)
+        early = row["finished"] and row["queue_day"] and row["queue_day"] != end.isoformat()
+        name = f"{point.name}, on {_day_name(row['queue_day'])}" if early else point.name
+        named.append(dataclasses.replace(point, name=name))
+    return named
+
+
 def dynamics_context(data: dict[str, t.Any], length: str) -> dict[str, t.Any]:
     """What the Dynamics section draws: two small charts per number, the tables with the
     same numbers, and whether there is anything to draw at all."""
+    months = length == "month"
+    queue = analytics_dynamics.QUEUE
+    today = dt.date.fromisoformat(data["today"])
     series = [
         Series(
             key,
             analytics_totals.NUMBERS[key],
             DYNAMICS_UNITS[key],
-            web_charts.bar_chart(
-                period_points(data["periods"], key, length == "month"), *SMALL_CHART
-            ),
+            web_charts.bar_chart(period_points(data["periods"], key, months), *SMALL_CHART),
             web_charts.bar_chart(day_points(data["by_day"][key], narrow=True), *SMALL_CHART),
         )
         for key in analytics_dynamics.SERIES
     ]
+    series.append(
+        Series(
+            queue,
+            QUEUE_LABEL,
+            "vacancies",
+            web_charts.bar_chart(queue_points(data["periods"], months), *SMALL_CHART),
+            web_charts.bar_chart(
+                day_points(data["by_day"][queue], narrow=True, today=today), *SMALL_CHART
+            ),
+        )
+    )
+    keys = [one.key for one in series]
+    since = data["queue_since"]
     return {
         "series": series,
         "periods": data["periods"],
         "days": [
-            (point.name, [one.days.points[n].value for one in series])
+            (point.name, [one.days.points[n] for one in series])
             for n, point in enumerate(series[0].days.points)
         ],
         "length": analytics_periods.LENGTHS[length].lower(),
-        "empty": not any(row[key] for row in data["periods"] for key in analytics_dynamics.SERIES),
+        "empty": not any(row[key] for row in data["periods"] for key in keys),
         "unknown": any(row["decisions"] is None for row in data["periods"]),
+        "queue_unknown": any(
+            not point.known and not point.pending
+            for point in series[-1].periods.points + series[-1].days.points
+        ),
+        "queue_since": dt.date.fromisoformat(since) if since else None,
     }
 
 

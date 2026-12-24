@@ -2,7 +2,8 @@
 
 ``bar_chart`` turns a list of ``Point`` values into a ``BarChart``: where each bar sits,
 its rounded outline, which values are printed and what the tooltip says. A point can
-carry a link, be drawn quieter than the others, or be unknown (no bar, a "?"). The templates
+carry a link, be drawn quieter than the others, be unknown (no bar, a "?") or not exist
+yet (nothing drawn). The templates
 only write the numbers out (``_charts.html``), so no chart library and no script is
 needed and the layout is covered by tests. See docs/analytics.md#charts.
 
@@ -37,6 +38,13 @@ class Point:
     known: bool = True
     # drawn quieter, so the points that are not are the ones looked at
     muted: bool = False
+    # True for a number that does not exist yet (a day to come): nothing is drawn
+    pending: bool = False
+
+    @property
+    def counted(self) -> bool:
+        """Whether there is a number to draw."""
+        return self.known and not self.pending
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,7 +82,7 @@ class BarChart:
 
     @property
     def total(self) -> int:
-        return sum(bar.point.value for bar in self.bars if bar.point.known)
+        return sum(bar.point.value for bar in self.bars if bar.point.counted)
 
 
 def _outline(x: float, y: float, width: float, baseline: float) -> str:
@@ -95,17 +103,17 @@ def bar_chart(points: list[Point], width: int = WIDTH, height: int = HEIGHT) -> 
     slot = width / len(points)
     bar_width = round(min(MAX_BAR, slot * 0.6), 1)
     top = (
-        max(point.value for point in points if point.known)
-        if any(point.known for point in points)
+        max(point.value for point in points if point.counted)
+        if any(point.counted for point in points)
         else 0
     )
     scale = (baseline - TOP) / top if top > 0 else 0.0
-    highest = next((n for n, point in enumerate(points) if point.known and point.value == top), 0)
+    highest = next((n for n, point in enumerate(points) if point.counted and point.value == top), 0)
     bars = []
     for n, point in enumerate(points):
         x = round(slot * n + (slot - bar_width) / 2, 1)
         y = round(baseline - point.value * scale, 1)
-        drawn = point.known and point.value > 0
+        drawn = point.counted and point.value > 0
         show = drawn and (len(points) <= LABEL_ALL or n == highest)
         path = _outline(x, y, bar_width, baseline) if drawn else ""
         bars.append(Bar(point, round(slot * n, 1), round(slot, 1), x, y, bar_width, path, show))

@@ -210,6 +210,16 @@ What one analytics section counted for one finished period (`analytics_reports`)
 | `data` | JSON: the section's numbers |
 | `built_at` | UTC; when it was counted. Later than the period's end for a report built on an old database or with `--rebuild` |
 
+## QueueSnapshot
+
+How many vacancies were in each state on one day (`queue_snapshots`), written down at the last sync or server start of that day. The size of the queue on a past day cannot be counted afterwards, so it is recorded as the days go. See [analytics.md](analytics.md#the-size-of-the-queue).
+
+| Column | Notes |
+|---|---|
+| `day` | Primary key; a day of the machine's local zone |
+| `counts` | JSON: state (`new`, `interested`, `ignore`, `applied`, `auto_ignore`) to the number of vacancies |
+| `recorded_at` | UTC; the moment of the count |
+
 ## AppSetting
 
 Key/value settings edited on the Settings page (`app_settings`): `key` (primary key), `value` (JSON). See [settings.md](settings.md). The key `analytics` holds the period of the reports ([analytics.md](analytics.md#period)).

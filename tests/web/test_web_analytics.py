@@ -103,15 +103,15 @@ def test_dynamics_draws_every_number_by_period_and_by_day(client, session):
     vacancy(session, now - dt.timedelta(days=7))
     text = client.get("/analytics").text
     assert 'id="dynamics-empty"' not in text
-    for key in analytics_dynamics.SERIES:
+    for key in (*analytics_dynamics.SERIES, analytics_dynamics.QUEUE):
         assert f'data-dynamics="{key}"' in text
         assert f'data-dynamics-days="{key}"' in text
-    # two periods and seven days for each of the five numbers
-    assert text.count('<g class="chart-slot') == 5 * 2 + 5 * 7
+    # two periods and seven days for each of the five numbers and the size of the queue
+    assert text.count('<g class="chart-slot') == 6 * 2 + 6 * 7
     # the period before is drawn quieter and opens its report; the chosen one is neither
     link = f'<a href="/analytics?period={last_week().start.isoformat()}#section-dynamics">'
-    assert text.count(link) == 5
-    assert text.count('class="chart-slot chart-muted"') == 5
+    assert text.count(link) == 6
+    assert text.count('class="chart-slot chart-muted"') == 6
     assert f"{analytics_periods.current('week').label}, so far: 1 vacancies</title>" in text
     assert f"{last_week().label}: 1 vacancies</title>" in text
     assert 'id="dynamics-table"' in text
@@ -129,7 +129,7 @@ def test_dynamics_of_a_past_period_ends_with_it(client, session):
     assert "counted from the data as it is now" not in heading
     assert text.count("counted from the data as it is now") >= 4
     # one period only: the first vacancy arrived in it, and nothing after it is shown
-    assert text.count('<g class="chart-slot') == 5 * 1 + 5 * 7
+    assert text.count('<g class="chart-slot') == 6 * 1 + 6 * 7
     assert "#section-dynamics" not in text
 
 
@@ -148,9 +148,74 @@ def test_dynamics_says_which_decisions_were_not_recorded(client, session):
     session.commit()
     text = client.get("/analytics").text
     assert 'id="dynamics-unknown"' in text
-    assert text.count(": not recorded</title>") == 2
-    assert text.count('class="chart-label chart-unknown"') == 2
-    assert text.count('<td class="text-end">not recorded</td>') == 2
+    decisions = re.search(r'data-dynamics="decisions">(.*?)</figure>', text, re.S).group(1)
+    assert decisions.count(": not recorded</title>") == 2
+    assert decisions.count('class="chart-label chart-unknown"') == 2
+
+
+def queue_chart(text: str, days: bool = False) -> str:
+    name = "data-dynamics-days" if days else "data-dynamics"
+    return re.search(rf'{name}="queue">(.*?)</figure>', text, re.S).group(1)
+
+
+def test_dynamics_shows_the_size_of_the_queue(client, session):
+    now = dt.datetime.now(dt.UTC)
+    today = analytics_periods.local_day(now)
+    vacancy(session, now)
+    vacancy(session, now - dt.timedelta(days=14))
+    # last week was recorded on its Wednesday, the week before never
+    wednesday = last_week().start + dt.timedelta(days=2)
+    session.add(models.QueueSnapshot(day=wednesday, counts={"new": 5}))
+    session.commit()
+    text = client.get("/analytics").text
+    names = re.findall(r"<title>(.*?)</title>", queue_chart(text))
+    assert names == [
+        f"{analytics_periods.previous('week', last_week()).label}: not recorded",
+        f"{last_week().label}, on Wed {wednesday.day}.{wednesday.month:02d}: 5 vacancies",
+        f"{analytics_periods.current('week').label}, so far: 2 vacancies",
+    ]
+    days = re.findall(r"<title>.*?: (.*?)</title>", queue_chart(text, days=True))
+    weekday = today.weekday()
+    # the days before today were not recorded, today is counted now, the rest is to come
+    assert days == ["not recorded"] * weekday + ["2 vacancies"] + ["not yet"] * (6 - weekday)
+    assert 'id="dynamics-queue-note"' in text
+    assert wednesday.strftime("%d.%m.%Y") in text
+
+
+def test_queue_points_say_which_day_a_period_was_recorded_on():
+    rows = [
+        {
+            "start": "2026-12-07",
+            "end": "2026-12-14",
+            "label": "7-13 Dec 2026",
+            "finished": True,
+            "queue": 4,
+            "queue_day": "2026-12-13",
+        },
+        {
+            "start": "2026-12-14",
+            "end": "2026-12-21",
+            "label": "14-20 Dec 2026",
+            "finished": True,
+            "queue": 6,
+            "queue_day": "2026-12-16",
+        },
+    ]
+    whole, early = routes_analytics.queue_points(rows)
+    assert whole.name == "7-13 Dec 2026"
+    assert (early.name, early.value) == ("14-20 Dec 2026, on Wed 16.12", 6)
+
+
+def test_day_points_tell_a_day_to_come_from_a_day_nobody_recorded():
+    days = [["2026-12-21", 3], ["2026-12-22", None], ["2026-12-23", 0], ["2026-12-24", None]]
+    points = routes_analytics.day_points(days, today=dt.date(2026, 12, 23))
+    assert [(p.known, p.pending) for p in points] == [
+        (True, False),
+        (False, False),
+        (True, False),
+        (False, True),
+    ]
+    assert [p.counted for p in points] == [True, False, True, False]
 
 
 def test_period_points_end_with_the_chosen_period():

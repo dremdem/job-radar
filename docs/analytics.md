@@ -41,6 +41,8 @@ There is no scheduler. Job Radar checks for missing reports at two moments:
 - when the server starts;
 - at the end of every sync, as the **Analytics** step.
 
+At the same two moments it writes down [the size of the queue](#the-size-of-the-queue) for today.
+
 The check stores every finished period that has no report yet, from the period of your first vacancy on, at most the 23 latest: the 12 the period picker lists and the 11 before the oldest of them, which its [Dynamics](#dynamics) draws. So the first start on a database with history gives up to 23 past periods at once, and after that one new report appears when a period ends. Nothing is stored for the time before the first vacancy, and nothing on an empty database.
 
 A section added by a later version is built for the stored periods by the same check: a report is stored per section. A section that counts something new in a later version is counted again for the same periods, from the data as it is then; a report too old for the check (beyond the 23 latest) is counted live when you open it, so the page never shows half of a section.
@@ -89,20 +91,32 @@ Known limit: decisions are logged since the action log exists ([queue.md](queue.
 
 ## Dynamics
 
-The search over time: is the market getting busier, do you keep up with it, do the answers follow the applications. Five numbers of [Totals](#totals) are followed: New vacancies, Decisions, Applications, First answers, Rejections. Each has two small charts.
+The search over time: is the market getting busier, do you keep up with it, do the answers follow the applications. Five numbers of [Totals](#totals) are followed: New vacancies, Decisions, Applications, First answers, Rejections, and with them [the size of the To review queue](#the-size-of-the-queue). Each has two small charts.
 
 - **By period**: one bar per period, the chosen one last and up to 11 before it, not earlier than the period of your first vacancy. The chosen period is in full colour, the others are quieter, and a click on one of them opens its report. For the current period the last bar is the period so far.
 - **By day**: one bar per day of the chosen period.
 
 **Table** under the charts has the same numbers.
 
-The section counts nothing itself. A finished period shows the numbers of its stored report, so a bar here is always the number you see when you open that period; a period without a stored report (the current one, or a report stored by an older version) is counted as Totals counts it now.
+The section counts none of the five numbers itself. A finished period shows the numbers of its stored report, so a bar here is always the number you see when you open that period; a period without a stored report (the current one, or a report stored by an older version) is counted as Totals counts it now.
 
 A number that was not recorded is not a zero. Decisions exist since the action log does ([queue.md](queue.md#undo)): a period that ended before the log's first day has a **?** instead of a bar, and "not recorded" in the table.
 
 Each chart has its own scale: the numbers differ by orders of magnitude (hundreds of vacancies, a handful of answers), and on one axis the small ones would be flat. So compare the shape of two charts, not the height of their bars.
 
 With one period of data there is one bar per chart; with nothing in these periods the section says so and draws no chart.
+
+### The size of the queue
+
+**To review at the end**: how many vacancies were waiting in To review when the period, or the day, ended. Growing bars mean the queue fills faster than you clear it.
+
+This number cannot be counted for a past day: nothing in the database says when a vacancy was auto-ignored, so the queue of last Tuesday cannot be put together again. Job Radar writes it down instead, into `queue_snapshots` ([data-model.md](data-model.md#queuesnapshot)): the number of vacancies in each state, once per day, at the same two moments the reports are built (the server start and the end of every sync). A later moment of the same day replaces the day's numbers.
+
+- **A day** shows what was written down last on that day. Today is counted at the moment you open the page.
+- **A period** shows its last recorded day. When that is not the last day of the period, the tooltip says which day it is.
+- **A day or a period nobody recorded** has a **?**: the server was off and no sync ran, or it lies before the first recorded day. The line under the charts says since when the queue is recorded. Days to come are left empty.
+
+So the chart starts on the day this version is first run and fills as the days go; there is no history to backfill it from.
 
 ## Vacancies of the period
 
@@ -266,7 +280,7 @@ Rules every chart follows:
 - one axis, bars from one baseline, at most 24 px wide, rounded at the data end;
 - one accent colour for a single series; text is never in the series colour;
 - every mark has a native tooltip (`<title>`) with its label and value, and every chart has the same numbers in a table under it (the small charts of Dynamics share one table);
-- a value nobody recorded is drawn as a **?**, never as an empty slot that reads as zero;
+- a value nobody recorded is drawn as a **?**, never as an empty slot that reads as zero; a value that does not exist yet (a day to come) is left empty and its tooltip says "not yet";
 - when one mark is the subject (the chosen period among its neighbours), the others are drawn quieter in the same colour; a mark that leads somewhere is a link;
 - values are printed on the bars when there are 14 or fewer, otherwise only on the highest.
 
@@ -281,7 +295,7 @@ Rules every chart follows:
 | `analytics/periods.py` | `Period`, the calendar arithmetic, the period setting |
 | `analytics/reports.py` | The registry of sections (`SECTIONS`), `build`, `build_due`, `load` |
 | `analytics/totals.py` | The Totals section: when each thing happened, the counts per period and per day |
-| `analytics/dynamics.py` | The Dynamics section: the numbers of Totals over the last periods, from the stored reports |
+| `analytics/dynamics.py` | The Dynamics section: the numbers of Totals over the last periods, from the stored reports; `record` writes down the size of the queue once a day |
 | `analytics/vacancies.py` | The Vacancies section (live) and the list behind each of its numbers |
 | `analytics/sources.py` | The Sources section (live): the first-seen rule, the rows per source and per Telegram channel |
 | `analytics/ignore_reasons.py` | The Ignore reasons section (live) |

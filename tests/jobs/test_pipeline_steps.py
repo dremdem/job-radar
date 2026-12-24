@@ -97,7 +97,8 @@ def test_local_model_is_off_by_default(monkeypatch):
 
 
 def test_analytics_is_the_last_step_and_stores_finished_periods(tmp_path, engine, database_url):
-    """The sync ends by storing the reports that are missing (docs/analytics.md)."""
+    """The sync ends by storing the reports that are missing and the size of the queue
+    (docs/analytics.md)."""
     import datetime as dt
 
     import sqlalchemy as sa
@@ -128,3 +129,7 @@ def test_analytics_is_the_last_step_and_stores_finished_periods(tmp_path, engine
     assert again[-1].summary == "up to date"
     with db.make_session_factory(engine)() as session:
         assert session.scalar(sa.select(sa.func.count()).select_from(models.AnalyticsReport)) == 1
+        # and writes down the size of the queue once for today
+        (snapshot,) = session.scalars(sa.select(models.QueueSnapshot)).all()
+        assert snapshot.day == analytics_periods.local_day(dt.datetime.now(dt.UTC))
+        assert snapshot.counts["new"] == 1

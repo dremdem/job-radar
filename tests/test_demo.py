@@ -133,10 +133,16 @@ def test_demo_vacancies_arrive_over_several_weeks_with_logged_decisions(session)
 
 
 def test_remove_demo_drops_the_reports_that_counted_it(session):
+    import job_radar.analytics.dynamics as analytics_dynamics
     import job_radar.analytics.reports as analytics_reports
 
+    # recorded long before the demo data arrived: stays
+    session.add(models.QueueSnapshot(day=dt.date(2020, 1, 1), counts={"new": 3}))
     jr_demo.seed_demo(session)
     assert analytics_reports.build_due(session)
+    assert analytics_dynamics.record(session)
     jr_demo.remove_demo(session)
     assert count(session, models.AnalyticsReport) == 0
+    # the sizes of the queue that counted demo vacancies go too
+    assert [row.day.year for row in session.scalars(sa.select(models.QueueSnapshot))] == [2020]
     assert count(session, models.UserAction) == 0
