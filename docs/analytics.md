@@ -9,7 +9,7 @@ The sections follow the search as a funnel ([#99](https://github.com/dremdem/job
 - **by the date of the event**: what happened in the period, whatever it happened to. These are **Totals** and, over many periods, **Dynamics**;
 - **by cohort**: what became of the things that started in the period, followed to today. These are **Vacancies of the period**, **Sources**, **Ignore reasons** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
 
-Two more sections look at the market the sources show, not at the search ([#104](https://github.com/dremdem/job-radar/issues/104), [#105](https://github.com/dremdem/job-radar/issues/105)): **Who is wanted** reads the titles of the vacancies that arrived in the period, **Technologies** counts what their descriptions ask for.
+Two more sections look at the market the sources show, not at the search ([#104](https://github.com/dremdem/job-radar/issues/104), [#105](https://github.com/dremdem/job-radar/issues/105)): **Who is wanted** reads the titles of the vacancies that arrived in the period, **Technologies** counts what their descriptions ask for, and **What to learn** ranks what of it you lack ([#106](https://github.com/dremdem/job-radar/issues/106)).
 
 ## Period
 
@@ -357,6 +357,41 @@ The ten pairs of technologies most often named in the same description, with the
 
 A pair needs at least 3 vacancies.
 
+## What to learn
+
+One short answer per period: which technologies are worth learning now. The section is **live**, and it is a ranking, not a model's opinion: every place comes from numbers shown next to it.
+
+### The ranking
+
+Every technology the descriptions of the period name and your [profile](skills.md) does not list as known gets points:
+
+```
+points = (share + 2 x would unlock) x trend x level
+```
+
+| Part | Meaning |
+|---|---|
+| share | The share of the counted vacancies that name it, in %: the demand of [Technologies](#technologies) |
+| would unlock | The share of the counted vacancies it would unlock, in %. It counts twice: these are vacancies you are one step from |
+| trend | 1.25 when the technology is rising, 0.75 when it is falling, 1 otherwise ([Trend](#trend)) |
+| level | 1 for learnable, 0.8 for not listed, 0.4 for a blocker: something you chose not to learn stays visible and ranks low |
+
+The ten technologies with the most points are listed, each with its parts. The numbers of the formula are constants in `analytics/learning.py`.
+
+### Would unlock
+
+A vacancy is **one step away** when it passed the location and format rules (as in [Who is wanted](#roles)) and exactly one technology that its description requires is not known in your profile. That technology would unlock it. A nice-to-have never stands in the way, and neither does a practice, a soft skill or a domain.
+
+**The best three**: the three technologies that together would unlock the most vacancies of the period, vacancies that lack two or three of them included (chosen greedily, as on `/skills`).
+
+This is the idea of "Would unlock" on [`/skills`](skills.md), counted another way. `/skills` reads the answers of the models for the vacancies still open; this section reads the stored [mentions](skills.md#mentions) of every vacancy of the period, so it covers the descriptions no model has seen and its numbers do not change when you decide on a vacancy. What the text of a description calls required is less exact than Claude's reading of it against your CV; where Claude or the local model answered, their answer is used.
+
+### Against the period before
+
+The first five places are the advice of the period. A technology that was not among the five of the period before is marked **new**; the ones that left are named under the table. With nothing counted in the period before, nothing is marked.
+
+Without a profile nothing is known, so everything is ranked, Python included: the section says so and links to `/profile`.
+
 ## Titles
 
 Who is wanted is read from the vacancy title: its **role**, its **seniority** and its **main language**. The rules are data, in `job_radar/profile/titles.yaml`, next to the [skills dictionary](skills.md#the-dictionary).
@@ -427,6 +462,7 @@ Rules every chart follows:
 | `analytics/titles.py` | The Who is wanted section (live): the titles of a period by role, seniority and language, compared with the periods before |
 | `profile/titles.py`, `profile/titles.yaml` | The rules that read a title |
 | `analytics/technologies.py` | The Technologies section (live): the stored skill mentions of a period per technology, by role, with trends and pairs; the list behind each number |
+| `analytics/learning.py` | The What to learn section (live): the technologies the profile lacks, ranked by demand, trend, what they would unlock and the profile level |
 | `analytics/trends.py` | The rule of rising and falling shares, used by Who is wanted and Technologies |
 | `history/sent.py` | What an application is: confirmed applications and vacancies marked applied, joined |
 | `history/answers.py` | What an answer is, and which application it belongs to |

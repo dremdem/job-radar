@@ -1,0 +1,41 @@
+{# What to learn: the technologies the profile lacks, ranked (docs/analytics.md#what-to-learn).
+   `data` is this period; `learning` holds the rows with their bars and what is new
+   against the period before. #}
+{% if data.total and learning.rows %}
+{% if not data.profile %}
+<p class="small mb-2" id="learning-no-profile">There is no profile yet, so nothing counts as known and everything is ranked. List what you know on <a href="/profile">Profile</a>.</p>
+{% endif %}
+<p class="small muted mb-2">The technologies the <span data-learning="total">{{ data.total }}</span> vacanc{{ "y" if data.total == 1 else "ies" }} with a description name and your profile does not list as known, by points. The first {{ learning.advice }} are the advice of the period.</p>
+<div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table reasons-table" id="learning-ranking">
+  <thead><tr>
+    <th class="text-end">#</th><th>Technology</th><th class="reasons-bar-cell"></th><th class="text-end">Points</th>
+    <th class="text-end" title="The share of the vacancies with a description that name it">Share</th><th class="text-end" title="Vacancies that require it">Required</th>
+    <th class="text-end" title="Vacancies that passed the location and format rules and require nothing else you lack">Would unlock</th><th>In profile</th>
+  </tr></thead>
+  <tbody>
+  {% for row in learning.rows %}
+  <tr data-technology="{{ row.name }}">
+    <td class="text-end muted">{{ row.place }}</td>
+    <td>{{ row.name }}{% if row.rising %} <span class="titles-rising" title="Rising: × {{ learning.rising }}">▲</span>{% elif row.falling %} <span class="tech-falling" title="Falling: × {{ learning.falling }}">▼</span>{% endif %}{% if row.new %} <span class="learning-new" title="Not in the advice of the period before">new</span>{% endif %}</td>
+    <td class="reasons-bar-cell"><div class="reasons-bar" style="width: {{ row.width }}%" title="{{ row.name }}: {{ row.points }} points"></div></td>
+    <td class="text-end"><span data-column="points">{{ row.points }}</span></td>
+    <td class="text-end"><span data-column="share">{{ row.share }}%</span> <span class="muted">· {{ row.count }}</span></td>
+    <td class="text-end">{{ row.required }}</td>
+    <td class="text-end"><span data-column="unlock">{{ row.unlock }}</span>{% if row.unlock %} <span class="muted">· {{ row.unlock_share }}%</span>{% endif %}</td>
+    <td><span class="pill pill-{{ row.level }}">{{ "not listed" if row.level == "unknown" else row.level }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="small muted mt-2 mb-1" id="learning-formula">points = (share + {{ learning.unlock_weight }} × would unlock) × trend × level, both shares in %. Trend: {{ learning.rising }} rising, {{ learning.falling }} falling, 1 otherwise. Level: {% for level, factor in learning.levels.items() %}{{ factor }} {{ "not listed" if level == "unknown" else level }}{{ ", " if not loop.last }}{% endfor %}; what you know is not ranked.</p>
+{% if data.best_unlocks %}
+<p class="small mb-1" id="learning-best"><b>The best {{ data.best | length }}:</b> {{ data.best | join(", ") }} together would unlock {{ data.best_unlocks }} vacanc{{ "y" if data.best_unlocks == 1 else "ies" }} of the period.</p>
+{% endif %}
+{% if learning.gone %}
+<p class="small muted mb-0" id="learning-gone">Left the advice since the period before: {{ learning.gone | join(", ") }}.</p>
+{% endif %}
+{% elif data.total %}
+<p class="muted mb-0" id="learning-nothing">Every technology the descriptions of this period name is known in your profile.</p>
+{% else %}
+<p class="muted mb-0" id="learning-none">Nothing to rank yet: no vacancy of this period has a description that was read.</p>
+{% endif %}

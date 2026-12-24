@@ -846,3 +846,58 @@ def test_technology_list_page_of_something_unknown(client):
     assert client.get(f"{bad}&requirement=maybe").status_code == 404
     assert client.get(f"{bad}&role=nope").status_code == 404
     assert client.get(f"{bad}&with=Nope").status_code == 404
+
+
+def test_learning_section_without_descriptions(client, session):
+    section = client.get("/analytics").text.split('id="section-learning"')[1]
+    assert "What to learn" in section
+    assert 'id="learning-none"' in section
+
+    vacancy(session, dt.datetime.now(dt.UTC))
+    assert 'id="learning-none"' in client.get("/analytics").text
+
+
+def test_learning_section_shows_the_ranking_with_its_parts(client, session, profile_path):
+    profile_path.write_text("known: [Python]\nlearnable: [Kafka]\n")
+    technologies(session)
+
+    section = client.get("/analytics").text.split('id="section-learning"')[1]
+    table = section.split('id="learning-ranking"')[1].split("</table>")[0]
+    names = re.findall(r'<tr data-technology="([^"]+)"', table)
+    # Spark would unlock a vacancy, Kafka is learnable, Python is known
+    assert names == ["Spark", "Kafka", "C++"]
+    spark = table.split('data-technology="Spark"')[1].split("</tr>")[0]
+    assert '<span data-column="points">60.0</span>' in spark
+    assert '<span data-column="share">25.0%</span>' in spark
+    assert '<span data-column="unlock">1</span>' in spark
+    assert 'style="width: 100.0%"' in spark and "not listed" in spark
+    kafka = table.split('data-technology="Kafka"')[1].split("</tr>")[0]
+    assert '<span data-column="points">25.0</span>' in kafka
+    assert '<span class="pill pill-learnable">learnable</span>' in kafka
+    # the formula is on the page, with its numbers
+    formula = section.split('id="learning-formula"')[1].split("</p>")[0]
+    assert "(share + 2 × would unlock) × trend × level" in formula  # noqa: RUF001
+    assert "1.25" in formula and "0.75" in formula and "0.4" in formula
+    best = section.split('id="learning-best"')[1].split("</p>")[0]
+    assert "Spark" in best and "1 vacancy" in best
+    assert 'id="learning-no-profile"' not in section
+    # nothing was counted in the period before: nothing is called new
+    assert "learning-new" not in section and 'id="learning-gone"' not in section
+
+
+def test_learning_section_says_what_is_new_against_the_period_before(client, session):
+    now = dt.datetime.now(dt.UTC)
+    for n, (skill, weeks_ago) in enumerate([("Kafka", 0), ("Go", 0), ("Go", 1), ("Rust", 1)]):
+        one = described(session, "Backend Engineer", {skill: None}, n)
+        one.created_at = now - dt.timedelta(weeks=weeks_ago)
+    session.commit()
+
+    section = client.get("/analytics").text.split('id="section-learning"')[1]
+    table = section.split('id="learning-ranking"')[1].split("</table>")[0]
+    kafka = table.split('data-technology="Kafka"')[1].split("</tr>")[0]
+    assert 'class="learning-new"' in kafka
+    assert "learning-new" not in table.split('data-technology="Go"')[1].split("</tr>")[0]
+    gone = section.split('id="learning-gone"')[1].split("</p>")[0]
+    assert "Rust" in gone and "Go" not in gone
+    # without a profile nothing is known: the page says so
+    assert 'id="learning-no-profile"' in section and 'href="/profile"' in section

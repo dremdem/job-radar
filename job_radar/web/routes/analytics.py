@@ -12,7 +12,8 @@ ones behind a number of the Technologies section.
 The numbers come from ``analytics.reports``; this module only prepares what the templates
 draw, one ``<section>_context`` per section that needs more than its numbers: the small
 charts of the dynamics, ``funnel`` rows, sorted source rows, the bars of the ignore
-reasons, the chart of the applications, the tables of the technologies.
+reasons, the chart of the applications, the tables of the technologies, the bars of the
+learning ranking.
 See docs/analytics.md.
 
 Usage:
@@ -32,6 +33,7 @@ import sqlalchemy.orm as sa_orm
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
+import job_radar.analytics.learning as analytics_learning
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.analytics.sources as analytics_sources
@@ -447,6 +449,31 @@ def technologies_context(
     }
 
 
+def learning_context(data: dict[str, t.Any], before: dict[str, t.Any] | None) -> dict[str, t.Any]:
+    """What the What to learn section draws: each place with its bar (in % of the first
+    place) and whether it is new in the advice against the period before, the names that
+    left the advice, and the numbers of the formula."""
+    compared = bool(before and before["total"])
+    was = before["top"] if before and compared else []
+    top = max((row["points"] for row in data["rows"]), default=0)
+    return {
+        "rows": [
+            row
+            | {
+                "width": round(100 * row["points"] / top, 1) if top else 0.0,
+                "new": compared and row["name"] in data["top"] and row["name"] not in was,
+            }
+            for row in data["rows"]
+        ],
+        "gone": [name for name in was if name not in data["top"]],
+        "advice": analytics_learning.TOP,
+        "unlock_weight": analytics_learning.UNLOCK_WEIGHT,
+        "rising": analytics_learning.RISING,
+        "falling": analytics_learning.FALLING,
+        "levels": analytics_learning.LEVELS,
+    }
+
+
 def _chosen(session: sa_orm.Session, period: str) -> tuple[str, analytics_periods.Period, bool]:
     """The length from Settings, the period that contains the day asked for (the current
     one for a bad or future day) and whether it is the current one."""
@@ -564,6 +591,7 @@ def analytics_page(
             if role in profile_titles.ROLES
             else report.data["technologies"],
         ),
+        "learning": learning_context(report.data["learning"], previous.data.get("learning")),
         "applications": applications_context(
             report.data["applications"], previous.data["applications"]
         ),
