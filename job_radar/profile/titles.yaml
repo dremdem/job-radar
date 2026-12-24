@@ -1,0 +1,70 @@
+# How a vacancy title is read: its role, its seniority and its main language.
+# docs/analytics.md#titles explains the rules and how to add one. All patterns are
+# regular expressions, matched in any case.
+
+# key -> label, in the order the pages list them. "other" is every title no rule matches.
+roles:
+  backend: Backend
+  fullstack: Full-stack
+  frontend: Frontend
+  mobile: Mobile
+  ml_ai: ML / AI Engineer
+  data_engineer: Data Engineer
+  data_science: Data science / research
+  forward_deployed: Forward Deployed
+  devops_platform: DevOps / Platform
+  security: Security
+  qa: QA / Test
+  automation: Automation / Integration
+  architect: Architect
+  solutions: Solutions / sales engineering
+  management: Engineering management
+  analyst: Analyst
+  product: Product / project management
+  trainer: AI trainer / teaching
+  software: Software Engineer (general)
+
+# strength says when a rule is asked (see the docs):
+#   strong   anywhere in the title, before everything else, in the order of this file
+#   normal   the one that stands first in the title wins (the default)
+#   weak     only when no normal rule matched, in the order of this file
+#   generic  only when nothing else matched
+rules:
+  - {role: trainer, strength: strong, pattern: '\bai\s+train(?:er|ing)\b|\btrainers?\b|\btutors?\b|\bcoding\s+expert\b|\binstructor\b|преподавател\w*|педагог\w*|\bdata\s+annotat\w+'}
+  - {role: forward_deployed, strength: strong, pattern: '\bforward[\s-]+deployed\b|\bfde\b'}
+  - {role: management, strength: strong, pattern: '\bengineering\s+manager\b|\bdevelopment\s+manager\b|\bhead\s+of\b|\bdirector\b|\bvp\b|\bcto\b|\bchief\b|руководител\w+|\bteam\s+lead(?:er)?\b|тимлид\w*'}
+  - {role: solutions, strength: strong, pattern: '\bsolutions?\s+(?:architect|engineer|consultant)\w*|\bsales\s+engineer\w*|\bpre[\s-]?sales\b|\bcustomer\s+(?:success\s+)?engineer\w*|\bimplementation\s+(?:engineer|consultant|specialist)\w*'}
+  - {role: product, strength: strong, pattern: '\bproduct\s+(?:manager|owner)\b|\bproject\s+manager\b|\bprogram\s+manager\b|менеджер\w*\s+(?:проект|продукт)\w*|\bscrum\s+master\b'}
+
+  - {role: data_engineer, pattern: '\bdata\s+(?:platform\s+|infrastructure\s+)?engineer\w*|\banalytics\s+engineer\w*|\bdata\s+platform\b|\betl\b|\bdwh\b|\bdata\s+warehouse\b|инженер\w*\s+данных|дата[\s-]инженер\w*|\bdatabricks\b|\bbig\s*data\b|\bdata\s+architect\b'}
+  - {role: data_science, pattern: '\bdata\s+scien\w+|\bscientists?\b|\bresearch(?:er)?\b|\bquant\w*'}
+  - {role: ml_ai, pattern: '\bai\b|\bml\b|machine[\s-]learning|\bllms?\b|\bgen[\s-]?ai\b|\bgenerative\b|\bagentic\b|\bagents?\b|\bmlops\b|\bnlp\b|\bcomputer\s+vision\b|\bdeep\s+learning\b|artificial\s+intelligence|\bии\b|\bia\b|нейросет\w*|машинн\w+\s+обучени\w+|агент\w*|\brag\b|\bprompt\b'}
+  - {role: devops_platform, pattern: '\bdev(?:sec)?[\s-]?ops\b|девопс\w*|\bsre\b|\bsite\s+reliability\b|\breliability\b|\bplatform\s+engineer\w*|\binfrastructure\b|\binfra\b|\bcloud\s+(?:engineer|architect|developer)\w*|\bkubernetes\b|\bsystems?\s+(?:engineer|administrator)\w*|системн\w+\s+администратор\w*|\blinux\b'}
+  - {role: security, pattern: '\bsecurity\b|\bappsec\b|\bpentest\w*|\bcyber\w*|безопасност\w+'}
+  - {role: qa, pattern: '\bqa\b|\bsdet\b|\baqa\b|\btest(?:er|ing)?\b|\bquality\s+(?:assurance|engineer\w*)\b|тестировщик\w*|тестировани\w+'}
+  - {role: fullstack, pattern: '\bfull[\s-]?stack\b|фул+[\s-]?стек\w*'}
+  - {role: frontend, pattern: '\bfront[\s-]?end\b|фронт[еэ]нд\w*|\bui\s+(?:engineer|developer)\w*|\breact\b|\bvue\b|\bangular\b|\bweb\s+developer\b'}
+  - {role: mobile, pattern: '\bios\b|\bandroid\b|\bmobile\b|\bflutter\b'}
+  - {role: backend, pattern: '\bback[\s-]?end\b|б[эе]к[еэ]нд\w*|\bserver[\s-]side\b|\bapi\s+(?:engineer|developer)\w*'}
+  - {role: automation, pattern: '\bautomation\b|автоматизаци\w+|\bintegrations?\b|\brpa\b|\bn8n\b|\b(?:no|low)[\s-]?code\b'}
+  - {role: architect, pattern: '\barchitect\b|архитектор\w*'}
+  - {role: analyst, pattern: '\banalyst\b|аналитик\w*|\bbi\b'}
+
+  # A title that names only a language: "Python Developer" is counted as backend.
+  - {role: backend, strength: weak, pattern: '\bpython\b|\bdjango\b|\bfastapi\b|\bflask\b|\bgolang\b|\bjava\b|\bphp\b|\bruby\b|\.net\b|\bc#|\bnode(?:\.js)?\b|\brust\b|\bscala\b|\bkotlin\b|\belixir\b|\b1[сc]\b'}
+
+  - {role: software, strength: generic, pattern: 'software|developer|engineer|programmer|разработчик|программист|инженер|\bswe\b|\bsde\b|entwickler|desarrollador|d[ée]veloppeu|エンジニア|工程师|\bcoder\b'}
+
+# From the lowest to the highest: a title that names several ("Senior/Lead") gets the last
+# one of this list that it names.
+seniority:
+  - {key: intern, label: Intern, pattern: '\bintern(?:ship)?\b|стаж[её]р\w*|\btrainee\b'}
+  - {key: junior, label: Junior, pattern: '\bjunior\b|\bjr\b|джун\w*|младш\w+|\bentry[\s-]level\b|\bgraduate\b'}
+  - {key: middle, label: Middle, pattern: '\bmiddle\b|\bmid\b|мидд?л\w*|\bintermediate\b|\bii\b'}
+  - {key: senior, label: Senior, pattern: '\bsenior\b|\bsr\b|сень[оё]р\w*|синь[оё]р\w*|старш\w+|\biii\b'}
+  - {key: lead, label: Lead / manager, pattern: '\blead(?:er)?\b|\bлид\b|тимлид\w*|техлид\w*|ведущ\w+|\bhead\b|руководител\w+|\bmanager\b|\bdirector\b'}
+  - {key: staff, label: Staff, pattern: '\bstaff\b'}
+  - {key: principal, label: Principal, pattern: '\bprincipal\b|\bdistinguished\b|\bfellow\b'}
+
+# Languages of the skills dictionary that are never the main language of a vacancy.
+not_a_main_language: [SQL, Bash, HTML, CSS, PowerShell]

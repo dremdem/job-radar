@@ -271,6 +271,43 @@ Under the chart, **the applications themselves**: date, company (a link to its a
 
 The 10 days are the limit [#110](https://github.com/dremdem/job-radar/issues/110) will turn into a setting.
 
+## Titles
+
+Who is wanted is read from the vacancy title: its **role**, its **seniority** and its **main language**. The rules are data, in `job_radar/profile/titles.yaml`, next to the [skills dictionary](skills.md#the-dictionary).
+
+### Role
+
+One role per title, from this list: Backend, Full-stack, Frontend, Mobile, ML / AI Engineer, Data Engineer, Data science / research, Forward Deployed, DevOps / Platform, Security, QA / Test, Automation / Integration, Architect, Solutions / sales engineering, Engineering management, Analyst, Product / project management, AI trainer / teaching, Software Engineer (general). A title no rule matches is **Other**; those titles are listed, so a rule can be added.
+
+A title is a role phrase with a tail: `Senior Software Engineer, AI Platform (Remote)`. The tail (after a bracket, a comma, a colon, or a dash or a bar with spaces around it) names the team, the stack and the format, and must not outvote the phrase. So the rules are asked in this order, and the first answer is taken:
+
+| Step | Rules | Asked about | Example |
+|---|---|---|---|
+| 1 | `strong` | the whole title | `AI Forward Deployed Engineer` is Forward Deployed, `Engineering Manager, Backend` is management |
+| 2 | `normal`: the one that stands first wins | the role phrase | `AI Backend Engineer` is ML / AI, `Backend AI Engineer` is Backend |
+| 3 | `weak` | the role phrase | `Python Developer (AI agents)` is Backend: a title that names only a language |
+| 4 | `normal` | the whole title | `Software Engineer, AI` is ML / AI: the phrase said only "engineer" |
+| 5 | `weak` | the whole title | `Software Engineer - Python` is Backend |
+| 6 | `generic` | the whole title | `Staff Software Engineer` is Software Engineer (general) |
+
+"Python Developer" is counted as Backend: that is what such a vacancy is in most cases, and the language is kept apart.
+
+### Seniority
+
+Intern, Junior, Middle, Senior, Lead / manager, Staff, Principal, in English and Russian wording (`Sr.`, `Middle+`, `II`, "ведущий"). A title that names several gets the highest: `Senior/Lead` is Lead. A title that names none has no seniority; it is not guessed.
+
+### Main language
+
+The first programming language the title names, found with the skills dictionary, also through a framework: `Django Developer` is Python, `React Developer` is JavaScript. SQL, Bash, HTML, CSS and PowerShell are never a main language.
+
+### How to add a rule
+
+1. Add a line to `rules:` in `job_radar/profile/titles.yaml` with the `role` (a key of `roles:`; add the role and its label there when it is new) and a `pattern`. Patterns are regular expressions matched in any case; use `\b` so a short word is not found inside a longer one.
+2. Leave `strength` out unless the rule has to win wherever it stands (`strong`) or only when nothing better matched (`weak`, `generic`).
+3. Add the title to `tests/profile/test_titles.py` and run `uv run pytest tests/profile`. The file is checked when it is loaded: an unknown role, strength or field, a role without a rule and a pattern that does not compile are refused.
+
+Code: `profile/titles.py` (`parse`, `role`, `seniority`, `language`, `ROLES`, `LEVELS`).
+
 ## Charts
 
 Charts are drawn on the server as inline SVG, by `web/charts.py` and the macros in `_charts.html`. No chart library and no script: the page works offline and without a build step, the geometry is plain Python covered by tests, and the SVG takes its colours from the same CSS as the rest of the UI.
