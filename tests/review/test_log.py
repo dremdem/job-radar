@@ -8,7 +8,12 @@ import job_radar.review.log as review_log
 import job_radar.review.undo as review_undo
 import job_radar.sources.manual as sources_manual
 
-NOW = dt.datetime.now(dt.UTC)
+
+def now() -> dt.datetime:
+    """The time when the test runs. Taken at import it would be minutes old on a slow
+    run, and the events dated "a minute from now" would sort before the decisions the
+    test makes, which are stamped with the real time (#130)."""
+    return dt.datetime.now(dt.UTC)
 
 
 def vacancy(session, title, company="Acme", state=models.OpportunityState.NEW):
@@ -26,10 +31,12 @@ def test_log_lists_every_kind_of_action_newest_first(session):
     review_undo.change_state(session, first, models.OpportunityState.APPLIED)
     session.commit()
     review_undo.ignore_with_reason(session, second, models.NoteKind.STACK, "Java")
-    sources_manual.add_event(session, first, "call", NOW + dt.timedelta(minutes=1), "recruiter")
+    sources_manual.add_event(session, first, "call", now() + dt.timedelta(minutes=1), "recruiter")
     session.add(
         models.Application(
-            company=first.company, opportunity_id=first.id, applied_at=NOW + dt.timedelta(minutes=2)
+            company=first.company,
+            opportunity_id=first.id,
+            applied_at=now() + dt.timedelta(minutes=2),
         )
     )
     session.commit()
@@ -57,7 +64,7 @@ def test_undone_decisions_stay_in_the_log_marked(session):
 def test_decisions_from_before_the_log_come_from_the_vacancy(session):
     # Vacancies moved before decisions were logged (#56) still show their last state.
     o = vacancy(session, "Old role", state=models.OpportunityState.INTERESTED)
-    o.state_changed_at = NOW - dt.timedelta(days=30)
+    o.state_changed_at = now() - dt.timedelta(days=30)
     vacancy(session, "Untouched role")
     session.commit()
     [entry] = review_log.recent(session)
@@ -67,7 +74,7 @@ def test_decisions_from_before_the_log_come_from_the_vacancy(session):
 def test_log_page_links_to_vacancies_and_filters_by_kind(client, session):
     o = vacancy(session, "Backend Engineer")
     client.post(f"/opportunities/{o.id}/state", data={"state": "applied", "from": "panel"})
-    sources_manual.add_event(session, o, "call", NOW + dt.timedelta(minutes=1), "recruiter")
+    sources_manual.add_event(session, o, "call", now() + dt.timedelta(minutes=1), "recruiter")
     session.commit()
     text = client.get("/log").text
     assert f'href="/opportunities/{o.id}"' in text
