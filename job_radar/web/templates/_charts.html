@@ -1,5 +1,5 @@
 {# Charts as inline SVG; the geometry comes from web/charts.py (docs/analytics.md#charts). #}
-{% macro bars(chart, title, unit) %}
+{% macro bars(chart, title, unit, category="Day") %}
 <figure class="chart">
   <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ title }}: {{ chart.total }} {{ unit }} in total">
     <line class="chart-axis" x1="0" x2="{{ chart.width }}" y1="{{ chart.baseline }}" y2="{{ chart.baseline }}"/>
@@ -16,7 +16,7 @@
   <details class="chart-table">
     <summary>Table</summary>
     <table class="table data-table table-sm">
-      <thead><tr><th>Day</th><th class="text-end">{{ unit | capitalize }}</th></tr></thead>
+      <thead><tr><th>{{ category }}</th><th class="text-end">{{ unit | capitalize }}</th></tr></thead>
       <tbody>
       {% for point in chart.points %}<tr><td>{{ point.name }}</td><td class="text-end">{{ point.value }}</td></tr>
       {% endfor %}

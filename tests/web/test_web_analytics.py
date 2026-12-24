@@ -152,3 +152,90 @@ def test_day_points_of_a_month_name_only_mondays_and_the_first():
     points = routes_analytics.day_points(days)
     assert [p.axis for p in points if p.axis] == ["1", "7", "14", "21", "28"]
     assert points[1].name == "Wed 2.12"
+
+
+def number(text: str, key: str) -> str:
+    return re.search(rf'data-applications="{key}">([^<]+)<', text).group(1)
+
+
+def stage(text: str, key: str) -> int:
+    return int(re.search(rf'data-stage="{key}">(\d+)<', text).group(1))
+
+
+def application(session, company: str, days_ago: float, **extra) -> models.Application:
+    row = models.Application(
+        company=dedup.get_or_create_company(session, company),
+        applied_at=dt.datetime.now(dt.UTC) - dt.timedelta(days=days_ago),
+        **extra,
+    )
+    session.add(row)
+    session.commit()
+    return row
+
+
+def test_applications_section_without_applications(client):
+    text = client.get("/analytics").text
+    assert 'id="section-applications"' in text
+    assert number(text, "sent") == "0"
+    assert number(text, "median") == "—"
+    assert "No application was sent in this period." in text
+    assert 'class="funnel"' not in text
+
+
+def test_applications_section_shows_the_funnel_and_the_table(client, session):
+    # a second ago, so it is in the current period whatever the weekday
+    application(session, "Acme", 0.00001, role="Backend Engineer")
+    answered = application(session, "Globex", 0.00001)
+    session.add(
+        models.Rejection(
+            company_id=answered.company_id,
+            source=models.RejectionSource.MANUAL,
+            rejected_at=dt.datetime.now(dt.UTC),
+        )
+    )
+    session.commit()
+    text = client.get("/analytics").text
+    assert (stage(text, "sent"), stage(text, "answered"), stage(text, "interview")) == (2, 1, 0)
+    assert "50% of sent" in text
+    assert (number(text, "sent"), number(text, "rejected"), number(text, "silent")) == (
+        "2",
+        "1",
+        "1",
+    )
+    assert number(text, "median") == "0"
+    assert "Days to the first answer" in text
+    assert '<a href="/applications?company=Acme">Acme</a>' in text
+    assert "Backend Engineer" in text
+    assert "rejection ·" in text
+    assert "waiting 0 days" in text
+
+
+def test_applications_of_a_stored_period_are_marked_as_counted_now(client, session):
+    week = last_week()
+    start, _ = week.bounds(None)
+    vacancy(session, start + dt.timedelta(hours=1))
+    session.add(
+        models.Application(
+            company=dedup.get_or_create_company(session, "Acme"),
+            applied_at=start + dt.timedelta(hours=2),
+        )
+    )
+    session.commit()
+    analytics_reports.build(session, week)
+    stored = client.get(f"/analytics?period={week.start.isoformat()}").text
+    assert "Stored report" in stored
+    assert "counted from the data as it is now" in stored
+    assert number(stored, "sent") == "1"
+    # the current period is live as a whole, so its section is not marked
+    assert "counted from the data as it is now" not in client.get("/analytics").text
+
+
+def test_funnel_rows_have_the_width_and_the_share_of_the_stage_before():
+    rows = routes_analytics.funnel([("a", "Sent", 8), ("b", "Answered", 4), ("c", "Interview", 1)])
+    assert [(row.width, row.share, row.of) for row in rows] == [
+        (100.0, None, ""),
+        (50.0, 50, "sent"),
+        (12.5, 25, "answered"),
+    ]
+    empty = routes_analytics.funnel([("a", "Sent", 0), ("b", "Answered", 0)])
+    assert [(row.width, row.share) for row in empty] == [(0.0, None), (0.0, None)]
