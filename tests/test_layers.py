@@ -14,6 +14,7 @@ PACKAGE = ROOT / "job_radar"
 LAYERS = [
     ("web", "cli"),
     ("jobs", "demo"),
+    ("analytics",),
     ("sources",),
     ("ai", "history"),
     ("review",),

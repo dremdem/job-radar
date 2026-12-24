@@ -74,6 +74,20 @@
     .stat-label, .card-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
     .stat-value { font-family: "IBM Plex Mono", monospace; font-size: 20px; }
     .stat-value.stat-text { font-family: inherit; font-size: 15px; font-weight: 600; }
+    /* Analytics (#98): charts are inline SVG from web/charts.py; text never wears the bar colour. */
+    .stat-note { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .period-switch { position: static; flex-wrap: wrap; border-bottom: none; padding: 0; background: none; }
+    .chart { margin: 0; }
+    .chart svg { display: block; width: 100%; max-width: 720px; height: auto; }
+    .chart-title { font-size: 13px; color: var(--muted); margin: 16px 0 4px; }
+    .chart-axis { stroke: var(--line); stroke-width: 1; }
+    .chart-bar { fill: #3D7BFF; }
+    .chart-hit { fill: transparent; }
+    .chart-slot:hover .chart-hit { fill: #FFFFFF0A; }
+    .chart-value { fill: #E6E8EC; font-family: "IBM Plex Mono", monospace; font-size: 11px; }
+    .chart-label { fill: var(--muted); font-size: 11px; }
+    .chart-table { margin-top: 6px; font-size: 13px; max-width: 320px; }
+    .chart-table summary { color: var(--muted); cursor: pointer; }
     .panel-card h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
     .claude-blocks { display: flex; flex-direction: column; gap: 16px; }
     .detail-nav { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; margin: 0 -6px; background: #0D1117; border-bottom: 1px solid var(--line); }
@@ -254,7 +268,7 @@
   <nav class="navbar navbar-expand border-bottom mb-3 flex-wrap gap-2">
     <a class="navbar-brand fw-bold" href="/">Job Radar</a>
     <div class="navbar-nav flex-wrap">
-      {% for href, label in [("/", "Queue"), ("/applications", "Applications"), ("/log", "Log"), ("/capture", "Capture"), ("/skills", "Skills"), ("/memory", "Memory"), ("/settings", "Settings"), ("/profile", "Profile")] %}
+      {% for href, label in [("/", "Queue"), ("/applications", "Applications"), ("/log", "Log"), ("/analytics", "Analytics"), ("/capture", "Capture"), ("/skills", "Skills"), ("/memory", "Memory"), ("/settings", "Settings"), ("/profile", "Profile")] %}
       <a href="{{ href }}" class="nav-link{% if path == href or (href == '/' and path.startswith('/opportunities')) %} active{% endif %}">{{ label }}</a>
       {% endfor %}
     </div>

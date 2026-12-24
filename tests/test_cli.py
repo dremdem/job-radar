@@ -1,10 +1,16 @@
 """Tests for the ``job-radar`` command line: database upgrade, sync and its error
-messages, import commands (docs/usage.md).
+messages, import commands, the analytics reports (docs/usage.md).
 """
 
+import datetime as dt
+
+import sqlalchemy as sa
 import typer.testing as typer_testing
 
+import job_radar.analytics.periods as analytics_periods
 import job_radar.cli as cli
+import job_radar.dedup as dedup
+import job_radar.models as models
 
 runner = typer_testing.CliRunner()
 
@@ -179,3 +185,59 @@ def test_ats_commands(tmp_path, monkeypatch):
         result = runner.invoke(cli.app, command)
         assert result.exit_code == 0, result.output
     assert "ats: 0 vacancies checked" in result.output
+
+
+def _last_week_vacancy(session) -> analytics_periods.Period:
+    week = analytics_periods.previous("week", analytics_periods.current("week"))
+    session.add(
+        models.Opportunity(
+            title="Python Developer",
+            company=dedup.get_or_create_company(session, "Acme"),
+            created_at=week.bounds()[0] + dt.timedelta(hours=12),
+        )
+    )
+    session.commit()
+    return week
+
+
+def test_analytics_build_stores_the_missing_reports_once(session, database_url, monkeypatch):
+    monkeypatch.setenv("JOB_RADAR_DATABASE_URL", database_url)
+    result = runner.invoke(cli.app, ["analytics", "build"])
+    assert result.exit_code == 0, result.output
+    assert "Up to date" in result.output
+
+    week = _last_week_vacancy(session)
+    result = runner.invoke(cli.app, ["analytics", "build"])
+    assert result.exit_code == 0, result.output
+    assert f"Stored: {week.label}." in result.output
+    assert "Up to date" in runner.invoke(cli.app, ["analytics", "build"]).output
+    assert session.scalar(sa.select(sa.func.count()).select_from(models.AnalyticsReport)) == 1
+
+
+def test_analytics_build_one_period_and_rebuild(session, database_url, monkeypatch):
+    monkeypatch.setenv("JOB_RADAR_DATABASE_URL", database_url)
+    week = _last_week_vacancy(session)
+    day = week.last_day.isoformat()
+    assert (
+        f"Stored: {week.label}."
+        in runner.invoke(cli.app, ["analytics", "build", "--period", day]).output
+    )
+    again = runner.invoke(cli.app, ["analytics", "build", "--period", day])
+    assert again.exit_code == 0 and "already stored" in again.output
+
+    _last_week_vacancy(session)
+    result = runner.invoke(cli.app, ["analytics", "build", "--period", day, "--rebuild"])
+    assert result.exit_code == 0, result.output
+    session.expire_all()
+    assert session.scalar(sa.select(models.AnalyticsReport)).data["new"] == 2
+
+
+def test_analytics_build_refuses_what_it_cannot_store(session, database_url, monkeypatch):
+    monkeypatch.setenv("JOB_RADAR_DATABASE_URL", database_url)
+    today = dt.datetime.now().date().isoformat()
+    result = runner.invoke(cli.app, ["analytics", "build", "--period", today])
+    assert result.exit_code == 1 and "not over yet" in result.output
+    result = runner.invoke(cli.app, ["analytics", "build", "--period", "soon"])
+    assert result.exit_code == 1 and "must be a day" in result.output
+    result = runner.invoke(cli.app, ["analytics", "build", "--rebuild"])
+    assert result.exit_code == 1 and "needs --period" in result.output

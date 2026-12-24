@@ -94,3 +94,37 @@ def test_local_model_is_off_by_default(monkeypatch):
     # Claude does the filtering now; the Ollama step is opt-in (#223).
     monkeypatch.delenv("JOB_RADAR_AI_ANALYSIS", raising=False)
     assert config.Settings(_env_file=None).ai_analysis is False
+
+
+def test_analytics_is_the_last_step_and_stores_finished_periods(tmp_path, engine, database_url):
+    """The sync ends by storing the reports that are missing (docs/analytics.md)."""
+    import datetime as dt
+
+    import sqlalchemy as sa
+
+    import job_radar.analytics.periods as analytics_periods
+    import job_radar.db as db
+    import job_radar.dedup as dedup
+    import job_radar.models as models
+
+    week = analytics_periods.previous("week", analytics_periods.current("week"))
+    with db.make_session_factory(engine)() as session:
+        session.add(
+            models.Opportunity(
+                title="Python Developer",
+                company=dedup.get_or_create_company(session, "Acme"),
+                created_at=week.bounds()[0] + dt.timedelta(hours=12),
+            )
+        )
+        session.commit()
+    quiet = {"hackernews": False, "remoteok": False, "jobicy": False, "boards": False}
+    config_ = settings(tmp_path, database_url, gmail_client_secret=tmp_path / "none.json", **quiet)
+    lines = []
+    steps = jobs_pipeline.run_sync(config_, lines.append)
+    assert steps[-1].key == "analytics"
+    assert steps[-1].state == "done"
+    assert steps[-1].summary == f"stored {week.label}"
+    again = jobs_pipeline.run_sync(config_, lines.append)
+    assert again[-1].summary == "up to date"
+    with db.make_session_factory(engine)() as session:
+        assert session.scalar(sa.select(sa.func.count()).select_from(models.AnalyticsReport)) == 1

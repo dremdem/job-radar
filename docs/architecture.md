@@ -94,6 +94,7 @@ The packages of `job_radar` are ordered. A module imports only from lines below 
 ```
 web  cli
 jobs  demo
+analytics
 sources
 ai  history
 review
@@ -103,14 +104,15 @@ dedup
 models  db  config  mail
 ```
 
-Why the order holds: sources store a vacancy and then call the rules (`review`) and record rejections (`history`); `ai` analyzes and then calls the rules; the rules read stored findings through `scoring/findings.py` and never call a model or a source; `jobs` runs all of them; `web` and `cli` only start things and show them. `tests/test_layers.py` checks it on every run, so a new import that points up fails CI.
+Why the order holds: sources store a vacancy and then call the rules (`review`) and record rejections (`history`); `ai` analyzes and then calls the rules; the rules read stored findings through `scoring/findings.py` and never call a model or a source; `analytics` only reads what the layers below stored and counts it; `jobs` runs all of them; `web` and `cli` only start things and show them. `tests/test_layers.py` checks it on every run, so a new import that points up fails CI.
 
 ## Modules
 
 | Layer | Module | What it is |
 |---|---|---|
-| web, cli | `cli.py` (`job-radar`), `web/` | Entry points. `web/app.py` builds the app, `routes/` has one router per feature (queue, claude, settings, jobs, capture, applications), `context.py` builds what the templates show, `templating.py` holds the Jinja environment, `deps.py` the dependencies of the routes. `./jr` is a shell helper |
+| web, cli | `cli.py` (`job-radar`), `web/` | Entry points. `web/app.py` builds the app, `routes/` has one router per feature (queue, claude, settings, jobs, capture, applications, log, analytics), `context.py` builds what the templates show, `templating.py` holds the Jinja environment, `deps.py` the dependencies of the routes, `charts.py` the geometry of the SVG charts. `./jr` is a shell helper |
 | jobs, demo | `jobs/` | Background work: `pipeline.py` (every sync step in order), `sync_job.py`, `description_job.py`. `demo.py` fills a demo database |
+| analytics | `analytics/` | Reports per period ([analytics.md](analytics.md)): `periods.py` (calendar periods, the period setting), `reports.py` (the sections, stored reports), `totals.py` |
 | sources | `sources/` | Everything that brings vacancies and mail in: `gmail/`, `linkedin/`, `hh/`, `telegram/`, `boards/` (`himalayas`, `hackernews`, `remoteok`, `jobicy`, `fdetimes`, `feeds`), `ats/` (original postings on employer ATS boards), `manual.py`, the shared `titles.py` and `http.py`, and `capture_read.js` (the page reader of the bookmarklet and the Chrome fill) |
 | ai | `ai/` | `local/` (Ollama), `claude/` (Claude Code), `skills.py` (skills gap report) |
 | history | `history/` | `applications.py`, `rejections.py`, `contacts.py` |

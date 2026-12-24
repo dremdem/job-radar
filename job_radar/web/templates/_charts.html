@@ -1,0 +1,27 @@
+{# Charts as inline SVG; the geometry comes from web/charts.py (docs/analytics.md#charts). #}
+{% macro bars(chart, title, unit) %}
+<figure class="chart">
+  <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ title }}: {{ chart.total }} {{ unit }} in total">
+    <line class="chart-axis" x1="0" x2="{{ chart.width }}" y1="{{ chart.baseline }}" y2="{{ chart.baseline }}"/>
+    {% for bar in chart.bars %}
+    <g class="chart-slot">
+      <title>{{ bar.point.name }}: {{ bar.point.value }} {{ unit }}</title>
+      <rect class="chart-hit" x="{{ bar.slot_x }}" y="0" width="{{ bar.slot_width }}" height="{{ chart.height }}"/>
+      {% if bar.path %}<path class="chart-bar" d="{{ bar.path }}"/>{% endif %}
+      {% if bar.show_value %}<text class="chart-value" x="{{ bar.center }}" y="{{ bar.y - 6 }}" text-anchor="middle">{{ bar.point.value }}</text>{% endif %}
+      {% if bar.point.axis %}<text class="chart-label" x="{{ bar.center }}" y="{{ chart.height - 6 }}" text-anchor="middle">{{ bar.point.axis }}</text>{% endif %}
+    </g>
+    {% endfor %}
+  </svg>
+  <details class="chart-table">
+    <summary>Table</summary>
+    <table class="table data-table table-sm">
+      <thead><tr><th>Day</th><th class="text-end">{{ unit | capitalize }}</th></tr></thead>
+      <tbody>
+      {% for point in chart.points %}<tr><td>{{ point.name }}</td><td class="text-end">{{ point.value }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</figure>
+{% endmacro %}

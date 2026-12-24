@@ -124,6 +124,7 @@ The status next to the button lists the steps, one line each, updated while it w
 | ATS originals | The original posting of alert vacancies on the employer's ATS board: full description and real link ([ats.md](ats.md)) |
 | Descriptions | Starts the background **Descriptions** job, if enabled: LinkedIn ([linkedin-public-search.md](linkedin-public-search.md#the-descriptions-button-205)), then FDE Times ([fdetimes.md](fdetimes.md#descriptions)) |
 | AI analysis | Work mode, residence and stack with the local model ([ai.md](ai.md)) |
+| Analytics | Stores the report of every finished period that has none yet ([analytics.md](analytics.md#when-a-report-is-built)) |
 
 Each line shows the state:
 - `·` waiting;
@@ -172,6 +173,7 @@ Some things never reach the mail or the sources Job Radar reads.
 - Each vacancy has a location, a salary or none, a description and a score whose reasons come from the same rules as real imports.
 - Every demo vacancy in To review carries a finished Claude analysis: one `apply`, two `maybe` (one with a blocker gap and a red flag). The quotes are checked against the description the same way a real answer is. They are written by hand, not real Claude answers. Because every one is already analyzed, the background analysis has nothing to send, so `demo` and `serve` make no Claude call; only **↻ again** or the chat would.
 - One has a local AI finding ("only for EU" with its quote), as the Ollama step would store it.
+- The vacancies arrive over the last three weeks, and the two that are not in To review have a logged decision, so [Analytics](analytics.md#demo-data) and the Log have something to show.
 - Running `demo` again adds only what is missing.
 
-`uv run job-radar demo --remove` deletes the demo companies with everything attached to them: vacancies, descriptions, analyses, your notes and chat on them. Real data is never touched.
+`uv run job-radar demo --remove` deletes the demo companies with everything attached to them: vacancies, descriptions, analyses, your notes and chat on them, and the stored analytics reports that counted them (the next check counts those periods again). Real data is never touched.

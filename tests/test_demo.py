@@ -112,3 +112,31 @@ def test_demo_gives_the_background_analysis_nothing_to_send(session):
     assert claude_analysis.enqueue_new_descriptions(session) == 0
     # nor eat into the daily cap
     assert claude_analysis._done_today(session, dt.datetime.now(dt.UTC)) == 0
+
+
+def test_demo_vacancies_arrive_over_several_weeks_with_logged_decisions(session):
+    """So the Analytics page has more than one period to show (docs/analytics.md#demo-data)."""
+    jr_demo.seed_demo(session)
+    now = dt.datetime.now(dt.UTC)
+    opportunities = session.scalars(sa.select(models.Opportunity)).all()
+    ages = sorted((now - o.created_at.replace(tzinfo=dt.UTC)).days for o in opportunities)
+    assert ages[0] <= 1 and ages[-1] >= 14
+    decided = [o for o in opportunities if o.state != models.OpportunityState.NEW]
+    actions = session.scalars(sa.select(models.UserAction)).all()
+    assert decided and {a.opportunity_id for a in actions} == {o.id for o in decided}
+
+    def utc(moment: dt.datetime) -> dt.datetime:
+        return moment.replace(tzinfo=dt.UTC)
+
+    for o in decided:
+        assert utc(o.created_at) < utc(o.state_changed_at) <= now
+
+
+def test_remove_demo_drops_the_reports_that_counted_it(session):
+    import job_radar.analytics.reports as analytics_reports
+
+    jr_demo.seed_demo(session)
+    assert analytics_reports.build_due(session)
+    jr_demo.remove_demo(session)
+    assert count(session, models.AnalyticsReport) == 0
+    assert count(session, models.UserAction) == 0

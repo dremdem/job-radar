@@ -73,6 +73,16 @@
     <button type="submit" class="btn btn-primary btn-sm">Save</button>
   </form>
 </section>
+<section class="panel-card" id="analytics">
+  <h2 class="section-title">Analytics</h2>
+  <p class="small muted">How long one report of the <a href="/analytics">Analytics</a> page covers. A finished period is stored once; reports already stored stay when you change the length. docs/analytics.md</p>
+  <form method="post" action="/settings/analytics">
+    <div class="form-grid">
+      <label>Period <select name="period" class="form-select form-select-sm">{% for key, label in analytics_lengths.items() %}<option value="{{ key }}" {% if analytics_length == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+  </form>
+</section>
 <section class="panel-card">
   <h2 class="section-title">LinkedIn</h2>
   <p class="small muted">Public guest requests (search and descriptions, no login): each waits a random time in this range. Longer and uneven pauses get blocked less. <a href="/linkedin/log">LinkedIn log</a></p>

@@ -3,9 +3,10 @@
 Every source has an ``import_*`` step: mail (LinkedIn alerts, rejections, applications,
 hh.ru, contacts), job boards (Himalayas, Remotive and the like, Jobicy, Remote OK, FDE
 Times, Hacker News), Telegram, original postings on employer ATS boards, and the
-description jobs (public pages, Chrome fill, local model analysis). ``run_sync`` runs them
-one by one; a failed step is reported and does not stop the rest. Every step reports
-through ``echo`` (one line per call), so the same text reaches the terminal or the web
+description jobs (public pages, Chrome fill, local model analysis); the last step stores
+the analytics reports of finished periods. ``run_sync`` runs them one by one; a failed
+step is reported and does not stop the rest. Every step reports through ``echo`` (one line
+per call), so the same text reaches the terminal or the web
 status. See docs/queue.md#sync-mail.
 
 Usage:
@@ -20,6 +21,7 @@ import typing as t
 
 import sqlalchemy.orm as sa_orm
 
+import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
 
@@ -579,6 +581,15 @@ def import_contacts(session: sa_orm.Session, echo: Echo) -> None:
     )
 
 
+def build_analytics(session: sa_orm.Session, echo: Echo) -> None:
+    """Store the reports of finished periods that are missing (docs/analytics.md)."""
+    built = analytics_reports.build_due(session)
+    if built:
+        echo(f"analytics: stored {', '.join(period.label for period in built)}")
+    else:
+        echo("analytics: up to date")
+
+
 @dataclasses.dataclass
 class Step:
     """One source or analysis of a sync, for the progress list (docs/queue.md#sync)."""
@@ -607,6 +618,7 @@ STEPS: list[tuple[str, str, str, str]] = [
     ("ats", "ATS originals", "ats", "first"),
     ("descriptions", "Descriptions", "descriptions", "first"),
     ("ai", "AI analysis", "ai", "last"),
+    ("analytics", "Analytics", "analytics", "first"),
 ]
 
 
@@ -759,6 +771,8 @@ def run_sync(
             else:
                 run("descriptions", lambda e: import_descriptions(session, settings, e))
             run("ai", lambda e: analyze_descriptions(session, settings, e))
+            # Last: a period that just ended is counted with what this sync brought.
+            run("analytics", lambda e: build_analytics(session, e))
     finally:
         engine.dispose()
     return steps

@@ -12,6 +12,7 @@ import fastapi.responses as fastapi_responses
 
 import job_radar.ai.local.analysis as local_analysis
 import job_radar.ai.skills as ai_skills
+import job_radar.analytics.periods as analytics_periods
 import job_radar.profile.stack as profile_stack
 import job_radar.review.auto_ignore as review_auto_ignore
 import job_radar.sources.linkedin.chrome as linkedin_chrome
@@ -201,6 +202,22 @@ def save_linkedin_settings(
         raise fastapi.HTTPException(status_code=422, detail="From must not be more than To")
     linkedin_public.save_pause(session, linkedin_public.PauseSettings(pause_from, pause_to))
     context = web_context.settings_context(session, settings) | {"message": "LinkedIn pause saved."}
+    return web_templating.templates.TemplateResponse(request, "settings.html", context)
+
+
+@router.post("/settings/analytics", response_class=fastapi_responses.HTMLResponse)
+def save_analytics_settings(
+    settings: web_deps.SettingsDep,
+    request: fastapi.Request,
+    session: web_deps.SessionDep,
+    period: t.Annotated[str, fastapi.Form()] = analytics_periods.DEFAULT_LENGTH,
+) -> fastapi_responses.HTMLResponse:
+    if period not in analytics_periods.LENGTHS:
+        raise fastapi.HTTPException(status_code=422, detail="Unknown period")
+    analytics_periods.save_length(session, period)
+    context = web_context.settings_context(session, settings) | {
+        "message": "Analytics period saved."
+    }
     return web_templating.templates.TemplateResponse(request, "settings.html", context)
 
 

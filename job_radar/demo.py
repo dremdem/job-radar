@@ -2,7 +2,8 @@
 
 Everything here is made up: companies end in "(demo)", links point to example.com, and the
 Claude and local-model analyses are written by hand in the shape of a real answer. No
-model is called. ``seed_demo`` adds the vacancies that are not there yet and
+model is called. The vacancies arrive over the last weeks, so the Analytics page has
+several periods to show. ``seed_demo`` adds the vacancies that are not there yet and
 ``remove_demo`` deletes them with everything attached. See docs/queue.md#demo.
 
 Usage:
@@ -39,6 +40,8 @@ class Demo:
     claude: dict[str, t.Any] | None = None
     # a local model finding (docs/ai.md)
     ai: dict[str, t.Any] = dataclasses.field(default_factory=dict)
+    # how long ago it arrived, so the analytics page has several periods (docs/analytics.md)
+    days_ago: int = 0
 
 
 ACME = """\
@@ -146,6 +149,7 @@ DEMO_OPPORTUNITIES = [
             ],
             "cv_keywords": ["FastAPI", "PostgreSQL", "async Python", "mentoring"],
         },
+        days_ago=1,
     ),
     Demo(
         "Staff Engineer, Data Platform",
@@ -193,6 +197,7 @@ DEMO_OPPORTUNITIES = [
             "questions": ["Do you hire contractors outside the US for this team?"],
             "cv_keywords": ["Python", "SQL", "data platform"],
         },
+        days_ago=3,
     ),
     Demo(
         "Python Developer (FastAPI)",
@@ -226,6 +231,7 @@ DEMO_OPPORTUNITIES = [
             "questions": ["Can the role be done from outside Europe within CET +/- 3 hours?"],
             "cv_keywords": ["FastAPI", "SQLAlchemy", "public API"],
         },
+        days_ago=9,
     ),
     Demo(
         "Backend Engineer, Payments",
@@ -240,6 +246,7 @@ DEMO_OPPORTUNITIES = [
             "residence": ["EU"],
             "residence_quote": "the applicant must be based in the EU for payroll reasons.",
         },
+        days_ago=12,
     ),
     Demo(
         "Senior Django Engineer",
@@ -248,6 +255,7 @@ DEMO_OPPORTUNITIES = [
         "£85k",
         models.OpportunityState.IGNORE,
         HOOLI,
+        days_ago=17,
     ),
 ]
 
@@ -255,7 +263,13 @@ DEMO_OPPORTUNITIES = [
 def _add(session: sa_orm.Session, demo: Demo) -> None:
     # as a real import would give it
     score = scoring_rules.score_job(demo.title, demo.location)
+    now = dt.datetime.now(dt.UTC)
+    arrived = now - dt.timedelta(days=demo.days_ago)
+    decided = demo.state != models.OpportunityState.NEW
     opportunity = models.Opportunity(
+        created_at=arrived,
+        # you looked at it the day after it came
+        state_changed_at=arrived + dt.timedelta(days=1) if decided else None,
         title=demo.title,
         company=dedup.get_or_create_company(session, f"{demo.company} {DEMO_SUFFIX}"),
         location=demo.location,
@@ -275,7 +289,16 @@ def _add(session: sa_orm.Session, demo: Demo) -> None:
     session.flush()
     snapshot, _ = dedup.add_snapshot(session, record, demo.description)
     session.flush()
-    now = dt.datetime.now(dt.UTC)
+    if decided:
+        # as the queue logs a decision, so the Log and Analytics pages show it
+        session.add(
+            models.UserAction(
+                opportunity_id=opportunity.id,
+                from_state=models.OpportunityState.NEW,
+                to_state=demo.state,
+                created_at=opportunity.state_changed_at,
+            )
+        )
     if demo.ai:
         session.add(
             models.DescriptionAnalysis(
@@ -327,6 +350,19 @@ def remove_demo(session: sa_orm.Session) -> int:
     records = sa.select(models.SourceRecord.id).where(
         models.SourceRecord.opportunity_id.in_(opportunities)
     )
+    # Stored analytics reports that counted demo vacancies go too; the next check counts
+    # those periods again without them (docs/analytics.md).
+    first = session.scalar(
+        sa.select(sa.func.min(models.Opportunity.created_at)).where(
+            models.Opportunity.id.in_(opportunities)
+        )
+    )
+    if first is not None:
+        session.execute(
+            sa.delete(models.AnalyticsReport).where(
+                models.AnalyticsReport.period_end >= first.date()
+            )
+        )
     for model in (
         models.DescriptionAnalysis,
         models.ClaudeMessage,

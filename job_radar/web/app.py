@@ -2,9 +2,10 @@
 
 ``create_app`` builds the FastAPI app with its database session, background jobs and
 Claude workers. Pages: the queue (``/``, ``/opportunities``) with a vacancy panel, notes,
-history and chat; Applications, Skills, Memory, Profile and Settings; the LinkedIn request
-log. Buttons post to small endpoints (``/sync``, ``/descriptions``, ``/chrome-fill``,
-``/claude/analyze``) that start background work and report its status for htmx to poll.
+history and chat; Applications, Log, Analytics, Skills, Memory, Profile and Settings; the
+LinkedIn request log. Buttons post to small endpoints (``/sync``, ``/descriptions``,
+``/chrome-fill``, ``/claude/analyze``) that start background work and report its status
+for htmx to poll.
 ``/api/capture`` receives pages from the bookmarklet. ``/favicon.svg`` is the tab
 icon (``favicon.svg`` next to this module). See docs/queue.md and
 docs/settings.md.
@@ -15,18 +16,22 @@ Usage:
 
 import collections.abc as cabc
 import contextlib
+import logging
 import pathlib
+import typing as t
 
 import fastapi
 import fastapi.responses as fastapi_responses
 
 import job_radar.ai.claude.analysis as claude_analysis
 import job_radar.ai.claude.runner as jr_claude_runner
+import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
 import job_radar.jobs.description_job as jobs_description_job
 import job_radar.jobs.pipeline as jobs_pipeline
 import job_radar.jobs.sync_job as jobs_sync_job
+import job_radar.web.routes.analytics as routes_analytics
 import job_radar.web.routes.applications as routes_applications
 import job_radar.web.routes.capture as routes_capture
 import job_radar.web.routes.claude as routes_claude
@@ -38,6 +43,16 @@ import job_radar.web.templating as web_templating
 
 # The tab icon (#70): a radar with a sweep and a blip, in the inbox colours.
 FAVICON = (pathlib.Path(__file__).parent / "favicon.svg").read_text()
+
+
+def _build_analytics(session_factory: cabc.Callable[[], t.Any]) -> None:
+    """Store the analytics reports of finished periods (docs/analytics.md). A failure here
+    must not keep the server from starting."""
+    try:
+        with session_factory() as session:
+            analytics_reports.build_due(session)
+    except Exception:
+        logging.getLogger(__name__).exception("analytics: the reports were not built")
 
 
 def create_app(
@@ -81,6 +96,7 @@ def create_app(
         engine = db.make_engine(settings.database_url)
         app.state.session_factory = db.make_session_factory(engine)
         app.state.settings = settings
+        _build_analytics(app.state.session_factory)
         worker = claude_analysis.Worker(
             app.state.session_factory,
             claude_runner
@@ -127,4 +143,5 @@ def create_app(
     app.include_router(routes_capture.router)
     app.include_router(routes_applications.router)
     app.include_router(routes_log.router)
+    app.include_router(routes_analytics.router)
     return app

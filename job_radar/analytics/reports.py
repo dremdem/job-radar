@@ -1,0 +1,174 @@
+"""Analytics reports: the sections, and their stored results for finished periods.
+
+``SECTIONS`` is the registry: each ``Section`` has a key, a title and a function that
+counts its numbers for a ``Period``. ``compute`` runs them live. ``build`` stores the
+result of a finished period in ``AnalyticsReport``, once per section; ``build_due`` does
+that for every finished period that has no report yet (the server calls it on start, the
+sync as its last step). ``load`` gives the page a ``Report``: the stored one for a
+finished period, a live count otherwise. See docs/analytics.md#reports.
+
+Usage:
+    import job_radar.analytics.reports as analytics_reports
+"""
+
+import collections.abc as cabc
+import dataclasses
+import datetime as dt
+import typing as t
+
+import sqlalchemy as sa
+import sqlalchemy.exc as sa_exc
+import sqlalchemy.orm as sa_orm
+
+import job_radar.analytics.periods as analytics_periods
+import job_radar.analytics.totals as analytics_totals
+import job_radar.models as models
+
+# How many past periods the first run stores at most.
+BACKFILL = 12
+
+Build = cabc.Callable[
+    [sa_orm.Session, analytics_periods.Period, dt.tzinfo | None], dict[str, t.Any]
+]
+
+
+@dataclasses.dataclass(frozen=True)
+class Section:
+    """One part of the report: its key (the ``kind`` of a stored row and the name of its
+    template), its title on the page and the function that counts it."""
+
+    key: str
+    title: str
+    build: Build
+
+
+SECTIONS: list[Section] = [Section("totals", "Totals", analytics_totals.build)]
+
+
+@dataclasses.dataclass
+class Report:
+    """What the page shows for one period: the data of each section by key, and when it
+    was stored (``None``: counted live)."""
+
+    period: analytics_periods.Period
+    data: dict[str, dict[str, t.Any]]
+    built_at: dt.datetime | None = None
+
+    @property
+    def stored(self) -> bool:
+        return self.built_at is not None
+
+
+def _rows(
+    session: sa_orm.Session, period: analytics_periods.Period
+) -> dict[str, models.AnalyticsReport]:
+    rows = session.scalars(
+        sa.select(models.AnalyticsReport).where(
+            models.AnalyticsReport.period_start == period.start,
+            models.AnalyticsReport.period_end == period.end,
+        )
+    )
+    return {row.kind: row for row in rows}
+
+
+def compute(
+    session: sa_orm.Session, period: analytics_periods.Period, tz: dt.tzinfo | None = None
+) -> dict[str, dict[str, t.Any]]:
+    """Every section counted now, by key."""
+    return {section.key: section.build(session, period, tz) for section in SECTIONS}
+
+
+def build(
+    session: sa_orm.Session,
+    period: analytics_periods.Period,
+    *,
+    rebuild: bool = False,
+    tz: dt.tzinfo | None = None,
+) -> list[str]:
+    """Store the sections of ``period`` that are not stored yet (all of them with
+    ``rebuild``). Returns the keys stored. Whether the period is finished is the caller's
+    question."""
+    rows = _rows(session, period)
+    done = []
+    for section in SECTIONS:
+        row = rows.get(section.key)
+        if row is not None and not rebuild:
+            continue
+        row = row or models.AnalyticsReport(
+            period_start=period.start, period_end=period.end, kind=section.key
+        )
+        row.data = section.build(session, period, tz)
+        row.built_at = dt.datetime.now(dt.UTC)
+        session.add(row)
+        done.append(section.key)
+    try:
+        session.commit()
+    except sa_exc.IntegrityError:
+        # Another run (the server start and a sync at once) stored it first.
+        session.rollback()
+        return []
+    return done
+
+
+def due(
+    session: sa_orm.Session,
+    length: str,
+    *,
+    now: dt.datetime | None = None,
+    tz: dt.tzinfo | None = None,
+) -> list[analytics_periods.Period]:
+    """The finished periods a report is owed for, oldest first: from the period of the
+    first vacancy to the last finished one, at most ``BACKFILL``."""
+    first = session.scalar(sa.select(sa.func.min(models.Opportunity.created_at)))
+    if first is None:
+        return []
+    earliest = analytics_periods.containing(length, analytics_periods.local_day(first, tz))
+    period = analytics_periods.previous(length, analytics_periods.current(length, now, tz))
+    found = []
+    while period >= earliest and len(found) < BACKFILL:
+        found.append(period)
+        period = analytics_periods.previous(length, period)
+    return found[::-1]
+
+
+def build_due(
+    session: sa_orm.Session, *, now: dt.datetime | None = None, tz: dt.tzinfo | None = None
+) -> list[analytics_periods.Period]:
+    """Store every owed report that is missing. Returns the periods something was stored
+    for."""
+    length = analytics_periods.load_length(session)
+    return [
+        period for period in due(session, length, now=now, tz=tz) if build(session, period, tz=tz)
+    ]
+
+
+def stored_periods(session: sa_orm.Session, length: str) -> list[analytics_periods.Period]:
+    """The periods of this length that have a stored report, newest first."""
+    pairs = session.execute(
+        sa.select(models.AnalyticsReport.period_start, models.AnalyticsReport.period_end)
+        .distinct()
+        .order_by(models.AnalyticsReport.period_start.desc())
+    )
+    periods = [analytics_periods.Period(start, end) for start, end in pairs]
+    return [period for period in periods if analytics_periods.matches(length, period)]
+
+
+def load(
+    session: sa_orm.Session,
+    period: analytics_periods.Period,
+    *,
+    now: dt.datetime | None = None,
+    tz: dt.tzinfo | None = None,
+) -> Report:
+    """The stored report of a finished period, or a live count when there is none or the
+    period is not over. A section missing from a stored report is counted live."""
+    rows = _rows(session, period) if period.finished(now, tz) else {}
+    if not rows:
+        return Report(period, compute(session, period, tz))
+    data = {
+        section.key: rows[section.key].data
+        if section.key in rows
+        else section.build(session, period, tz)
+        for section in SECTIONS
+    }
+    return Report(period, data, built_at=max(row.built_at for row in rows.values()))
