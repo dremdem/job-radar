@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ label }} · Analytics · Job Radar{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ label }} · {{ period.label }}</h1>
+    <p class="page-sub">The vacancies that arrived in this period and are counted as "{{ label }}" on <a href="/analytics{% if not is_current %}?period={{ period.start.isoformat() }}{% endif %}">Analytics</a>, newest first, by where they stand now. Details: docs/analytics.md.</p>
+  </div>
+</div>
+<nav class="desc-switch period-switch mb-2" aria-label="Group">
+  {% for key, name in groups.items() %}
+  <a href="/analytics/vacancies?period={{ period.start.isoformat() }}&amp;group={{ key }}"{% if key == group %} class="active" aria-current="true"{% endif %}>{{ name }}</a>
+  {% endfor %}
+</nav>
+{% if vacancies %}
+<p class="small muted" id="vacancies-count">{{ vacancies | length }} vacanc{{ "y" if vacancies | length == 1 else "ies" }}.</p>
+<div class="table-wrap"><table class="table data-table align-top mb-0">
+  <thead><tr><th>Arrived</th><th>Vacancy</th><th>Company</th><th>Location</th><th class="text-end">Score</th><th>Now</th></tr></thead>
+  <tbody>
+  {% for o in vacancies %}
+  <tr>
+    <td class="text-nowrap">{{ o.created_at | local("%d.%m %H:%M") }}</td>
+    <td><a href="/opportunities/{{ o.id }}">{{ o.title }}</a></td>
+    <td>{{ o.company.name if o.company else "—" }}</td>
+    <td>{{ o.location or "—" }}</td>
+    <td class="text-end">{{ "%.1f"|format(o.score) if o.score is not none else "—" }}</td>
+    <td class="text-nowrap">{{ o.state.value | replace("_", "-") }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="muted" id="vacancies-empty">No vacancy here.</p>
+{% endif %}
+{% endblock %}

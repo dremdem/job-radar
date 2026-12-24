@@ -1,16 +1,7 @@
 {# What became of the applications sent in the period (docs/analytics.md#applications-of-the-period).
    `data` is this period, `before` the one before; `applications` holds the funnel and the chart. #}
 {% if data.sent %}
-<div class="funnel" aria-label="From sent to interview">
-  {% for stage in applications.funnel %}
-  <div class="funnel-label">{{ stage.label }}</div>
-  <div class="funnel-track" title="{{ stage.label }}: {{ stage.count }}">
-    <div class="funnel-bar" style="--share: {{ stage.width / 100 }}"></div>
-    <span class="funnel-count" data-stage="{{ stage.key }}">{{ stage.count }}</span>
-    {% if stage.share is not none %}<span class="funnel-share">{{ stage.share }}% of {{ stage.of }}</span>{% endif %}
-  </div>
-  {% endfor %}
-</div>
+{{ charts.funnel(applications.funnel, "From sent to interview") }}
 {% endif %}
 <div class="stat-grid stat-grid-auto">
   <div class="stat">

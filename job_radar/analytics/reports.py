@@ -1,12 +1,12 @@
 """Analytics reports: the sections, and their stored results for finished periods.
 
 ``SECTIONS`` is the registry: each ``Section`` has a key, a title and a function that
-counts its numbers for a ``Period``; a ``live`` section is never stored. ``compute`` runs
-them live. ``build`` stores the result of a finished period in ``AnalyticsReport``, once
-per section; ``build_due`` does that for every finished period that has no report yet
-(the server calls it on start, the sync as its last step). ``load`` gives the page a
-``Report``: the stored one for a
-finished period, a live count otherwise. See docs/analytics.md#reports.
+counts its numbers for a ``Period``; a ``live`` section is never stored, and a raised
+``version`` makes the stored rows count again. ``compute`` runs them live. ``build``
+stores the result of a finished period in ``AnalyticsReport``, once per section;
+``build_due`` does that for every finished period that has no report yet (the server
+calls it on start, the sync as its last step). ``load`` gives the page a ``Report``: the
+stored one for a finished period, a live count otherwise. See docs/analytics.md#reports.
 
 Usage:
     import job_radar.analytics.reports as analytics_reports
@@ -24,11 +24,14 @@ import sqlalchemy.orm as sa_orm
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.totals as analytics_totals
+import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
 
 # How many past periods the first run stores at most.
 BACKFILL = 12
 
+# Where a stored row keeps the version of its section; rows without it are version 1.
+VERSION_KEY = "_version"
 Build = cabc.Callable[
     [sa_orm.Session, analytics_periods.Period, dt.tzinfo | None], dict[str, t.Any]
 ]
@@ -45,10 +48,18 @@ class Section:
     # Counted from the data as it is now and never stored: for numbers that keep changing
     # after the period is over, like what became of its applications.
     live: bool = False
+    # Raised when the section counts something new: a stored row of a lower version is
+    # counted again by ``build`` and is not shown by ``load``.
+    version: int = 1
+
+    def current(self, row: models.AnalyticsReport | None) -> bool:
+        """Whether this stored row holds what the section counts now."""
+        return row is not None and row.data.get(VERSION_KEY, 1) >= self.version
 
 
 SECTIONS: list[Section] = [
-    Section("totals", "Totals", analytics_totals.build),
+    Section("totals", "Totals", analytics_totals.build, version=analytics_totals.VERSION),
+    Section("vacancies", "Vacancies of the period", analytics_vacancies.build, live=True),
     Section("applications", "Applications of the period", analytics_applications.build, live=True),
 ]
 
@@ -93,21 +104,22 @@ def build(
     rebuild: bool = False,
     tz: dt.tzinfo | None = None,
 ) -> list[str]:
-    """Store the sections of ``period`` that are not stored yet (all of them with
-    ``rebuild``); live sections are never stored. Returns the keys stored. Whether the
-    period is finished is the caller's question."""
+    """Store the sections of ``period`` that are not stored yet, or stored by an older
+    version of the section (all of them with ``rebuild``); live sections are never
+    stored. Returns the keys stored. Whether the period is finished is the caller's
+    question."""
     rows = _rows(session, period)
     done = []
     for section in SECTIONS:
         if section.live:
             continue
         row = rows.get(section.key)
-        if row is not None and not rebuild:
+        if section.current(row) and not rebuild:
             continue
         row = row or models.AnalyticsReport(
             period_start=period.start, period_end=period.end, kind=section.key
         )
-        row.data = section.build(session, period, tz)
+        row.data = section.build(session, period, tz) | {VERSION_KEY: section.version}
         row.built_at = dt.datetime.now(dt.UTC)
         session.add(row)
         done.append(section.key)
@@ -144,8 +156,8 @@ def due(
 def build_due(
     session: sa_orm.Session, *, now: dt.datetime | None = None, tz: dt.tzinfo | None = None
 ) -> list[analytics_periods.Period]:
-    """Store every owed report that is missing. Returns the periods something was stored
-    for."""
+    """Store every owed report that is missing or was stored by an older version of its
+    section. Returns the periods something was stored for."""
     length = analytics_periods.load_length(session)
     return [
         period for period in due(session, length, now=now, tz=tz) if build(session, period, tz=tz)
@@ -171,9 +183,11 @@ def load(
     tz: dt.tzinfo | None = None,
 ) -> Report:
     """The stored report of a finished period, or a live count when there is none or the
-    period is not over. A live section, and a section missing from a stored report, is
-    counted now."""
+    period is not over. A live section, and a section missing from a stored report or
+    stored by an older version of the section, is counted now."""
     rows = _rows(session, period) if period.finished(now, tz) else {}
+    by_key = {section.key: section for section in SECTIONS}
+    rows = {key: row for key, row in rows.items() if key in by_key and by_key[key].current(row)}
     if not rows:
         return Report(period, compute(session, period, tz))
     data = {

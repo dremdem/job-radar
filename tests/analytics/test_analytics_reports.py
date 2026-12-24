@@ -147,3 +147,43 @@ def test_stored_periods_lists_the_chosen_length_newest_first(session):
     weeks = analytics_reports.stored_periods(session, "week")
     assert [p.start.isoformat() for p in weeks] == ["2026-12-14", "2026-12-07", "2026-11-30"]
     assert [p.label for p in analytics_reports.stored_periods(session, "month")] == ["Nov 2026"]
+
+
+def test_a_stored_row_keeps_the_version_of_its_section(session):
+    vacancy(session, dt.datetime(2026, 12, 15, 10, tzinfo=dt.UTC))
+    analytics_reports.build(session, LAST_WEEK, tz=dt.UTC)
+    (row,) = stored(session)
+    totals = next(s for s in analytics_reports.SECTIONS if s.key == "totals")
+    assert row.data[analytics_reports.VERSION_KEY] == totals.version
+    assert totals.current(row)
+
+
+def outdate(session) -> models.AnalyticsReport:
+    """Make the stored row look like one of the first version: old numbers, no version."""
+    (row,) = stored(session)
+    row.data = {"new": 99, "decisions": 0, "applications": 0, "rejections": 0, "new_by_day": []}
+    row.built_at = dt.datetime(2026, 12, 21, 1, tzinfo=dt.UTC)
+    session.commit()
+    return row
+
+
+def test_a_row_of_an_older_version_is_counted_again(session):
+    vacancy(session, dt.datetime(2026, 12, 15, 10, tzinfo=dt.UTC))
+    analytics_reports.build(session, LAST_WEEK, tz=dt.UTC)
+    outdate(session)
+    assert analytics_reports.build_due(session, now=NOW, tz=dt.UTC) == [LAST_WEEK]
+    (row,) = stored(session)
+    assert row.data["new"] == 1
+    assert row.data["answers"] == 0
+    assert analytics_reports.build_due(session, now=NOW, tz=dt.UTC) == []
+
+
+def test_load_counts_a_row_of_an_older_version_live(session):
+    """A report too old for the check to count again still opens with every number."""
+    vacancy(session, dt.datetime(2026, 12, 15, 10, tzinfo=dt.UTC))
+    analytics_reports.build(session, LAST_WEEK, tz=dt.UTC)
+    outdate(session)
+    report = analytics_reports.load(session, LAST_WEEK, now=NOW, tz=dt.UTC)
+    assert not report.stored
+    assert report.data["totals"]["new"] == 1
+    assert report.data["totals"]["interviews"] == 0

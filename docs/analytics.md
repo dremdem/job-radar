@@ -2,7 +2,12 @@
 
 Numbers about your search, one report per period. Link **Analytics** in the header, next to Log.
 
-This page is the base the analytics sections stand on ([#96](https://github.com/dremdem/job-radar/issues/96)): the period, stored reports, when they are built, and the sections: **Totals** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
+This page is the base the analytics sections stand on ([#96](https://github.com/dremdem/job-radar/issues/96)): the period, stored reports, when they are built, and the sections.
+
+The sections follow the search as a funnel ([#99](https://github.com/dremdem/job-radar/issues/99)), seen in two ways:
+
+- **by the date of the event**: what happened in the period, whatever it happened to. This is **Totals**;
+- **by cohort**: what became of the things that started in the period, followed to today. These are **Vacancies of the period** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
 
 ## Period
 
@@ -38,7 +43,7 @@ There is no scheduler. Job Radar checks for missing reports at two moments:
 
 The check stores every finished period that has no report yet, from the period of your first vacancy on, at most the 12 latest. So the first start on a database with history gives up to 12 past periods at once, and after that one new report appears when a period ends. Nothing is stored for the time before the first vacancy, and nothing on an empty database.
 
-A section added by a later version is built for the stored periods by the same check: a report is stored per section.
+A section added by a later version is built for the stored periods by the same check: a report is stored per section. A section that counts something new in a later version is counted again for the same periods, from the data as it is then; a report too old for the check (beyond the 12 latest) is counted live when you open it, so the page never shows half of a section.
 
 A failure in this check never stops the server or the other sync steps; the sync shows it on the Analytics line.
 
@@ -64,22 +69,49 @@ With an empty database the page opens and says there is nothing to count yet.
 
 ## Totals
 
-The first section: four counts for the period.
+What happened in the period, each number dated by its own event.
 
 | Number | What is counted | Dated by |
 |---|---|---|
 | New vacancies | Vacancies that arrived, auto-ignored ones included | `opportunities.created_at` |
 | Decisions | Decisions you made in the queue: Interested, Ignore, Applied, an ignore with a reason. Undone decisions do not count | `user_actions.created_at` |
+| Marked interested | The decisions among them that moved a vacancy to Interested | `user_actions.created_at` |
 | Applications | Confirmed applications, from mail or added by hand. Suggestions waiting for you and dismissed ones do not count | `applications.applied_at` |
+| First answers | Applications that got their first answer in the period, whenever they were sent ([what an answer is](#what-an-answer-is)) | the answer |
+| First interview steps | Applications that reached their first interview step in the period | the answer |
 | Rejections | Rejections by a company, from mail or added by hand | `rejections.rejected_at` |
+
+An application sent in November and answered this week is a first answer of this week here, and an answered application of its November week in [Applications of the period](#applications-of-the-period).
 
 Under them, **New vacancies by day**: one bar per day of the period, with the same numbers in a table under **Table**.
 
-Known limit: decisions are logged since the action log exists ([queue.md](queue.md#undo)); for earlier periods the count is 0 and the page shows it as it is.
+Known limit: decisions are logged since the action log exists ([queue.md](queue.md#undo)). Decisions and Marked interested are 0 before its first day, and a period that starts before that day says so under the numbers. The two cohort sections do not have this limit: they read where a vacancy or an application stands now.
+
+## Vacancies of the period
+
+How far the vacancies that arrived in the period went. The section takes the vacancies created inside the period and counts them by where they stand **now**, so it is live: the numbers of a past week move while you work through the queue.
+
+The funnel, each stage a part of the one above it:
+
+| Stage | Vacancies that are now |
+|---|---|
+| Arrived | in any state |
+| Passed auto-ignore | To review, Interested, Ignore or Applied: the rules of [settings.md](settings.md) did not remove them |
+| Reviewed by hand | Interested, Ignore or Applied: you decided |
+| Interested | Interested or Applied |
+| Applied | Applied |
+
+Next to each stage: its share of the stage above, and the same two numbers of the period before.
+
+Under the funnel, where the others are: **Auto-ignored**, **Still to review**, **Ignored by hand**. Nothing is lost between the stages: Arrived = Auto-ignored + Passed, Passed = Still to review + Reviewed, Reviewed = Ignored by hand + Interested.
+
+**Every number is a link** to the vacancies behind it: `/analytics/vacancies?period=2026-12-14&group=interested` lists them newest first, with the company, the score and the state, each a link to the vacancy.
+
+A vacancy is counted by its state, not by the log, so a vacancy you moved back from Interested to Ignore counts as ignored, and decisions made before the action log existed count like any other.
 
 ## Applications of the period
 
-What became of the applications you sent in the period ([#99](https://github.com/dremdem/job-radar/issues/99)). The section takes the confirmed applications dated inside the period and follows each one to today, so an answer that came after the period still counts for its application. This is why the section is live and its numbers for a past period grow as answers arrive.
+What became of the applications you sent in the period. The section takes the confirmed applications dated inside the period and follows each one to today, so an answer that came after the period still counts for its application. This is why the section is live and its numbers for a past period grow as answers arrive.
 
 ### What an answer is
 
@@ -106,7 +138,7 @@ Answers are stored per company, not per application. An answer belongs to **the 
 | No answer yet | Sent minus Answered; under it, how many of them wait for more than 10 days |
 | Median days to the first answer | Whole days from the application to its first answer, the middle value |
 
-The **funnel** at the top draws Sent, Answered and Interview as bars from one baseline, each with its share of the stage before. The tiles show the period before next to Sent, Rejected and the median.
+The **funnel** at the top draws Sent, Answered and Interview as bars from one baseline, each with its share of the stage before and the same two numbers of the period before. The tiles show the period before next to Sent, Rejected and the median.
 
 **Days to the first answer** is a histogram: same day, 1-3, 4-7, 8-14, 15-30, over 30 days.
 
@@ -138,8 +170,9 @@ Rules every chart follows:
 | `analytics/periods.py` | `Period`, the calendar arithmetic, the period setting |
 | `analytics/reports.py` | The registry of sections (`SECTIONS`), `build`, `build_due`, `load` |
 | `analytics/totals.py` | The Totals section |
+| `analytics/vacancies.py` | The Vacancies section (live) and the list behind each of its numbers |
 | `analytics/applications.py` | The Applications section (live) |
 | `history/answers.py` | What an answer is, and which application it belongs to |
 | `web/routes/analytics.py`, `web/charts.py` | The page and the chart geometry |
 
-A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports.
+A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports. Raise its `version` when a stored section counts something new.

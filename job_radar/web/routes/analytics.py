@@ -3,8 +3,9 @@
 ``GET /analytics`` shows the current period, counted live; ``?period=YYYY-MM-DD`` the
 period that contains this day: its stored report, or a live count when there is none.
 The picker lists the current period and the stored ones of the length chosen in Settings.
-``funnel`` and ``applications_context`` prepare the rows and the chart of the Applications
-section.
+``GET /analytics/vacancies?period=...&group=...`` lists the vacancies behind one number
+of the Vacancies section. ``funnel``, ``vacancies_context`` and ``applications_context``
+prepare the rows and the chart of the two cohort sections.
 The numbers come from ``analytics.reports``; this module only prepares what the templates
 draw. See docs/analytics.md.
 
@@ -12,6 +13,7 @@ Usage:
     import job_radar.web.routes.analytics as routes_analytics
 """
 
+import collections.abc as cabc
 import dataclasses
 import datetime as dt
 import typing as t
@@ -19,11 +21,13 @@ import typing as t
 import fastapi
 import fastapi.responses as fastapi_responses
 import sqlalchemy as sa
+import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.analytics.totals as analytics_totals
+import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
 import job_radar.web.charts as web_charts
 import job_radar.web.deps as web_deps
@@ -58,8 +62,9 @@ def day_points(by_day: list[list[t.Any]]) -> list[web_charts.Point]:
 
 @dataclasses.dataclass(frozen=True)
 class Stage:
-    """One row of a funnel: its count, the bar's width in % of the first stage, and its
-    share of the stage before (``None`` for the first)."""
+    """One row of a funnel: its count, the bar's width in % of the first stage, its share
+    of the stage before (``None`` for the first, and when that stage is empty), the same
+    two numbers of the period before, and the list the count links to, if any."""
 
     key: str
     label: str
@@ -67,20 +72,42 @@ class Stage:
     width: float
     share: int | None = None
     of: str = ""
+    before: int | None = None
+    share_before: int | None = None
+    href: str = ""
 
 
-def funnel(stages: list[tuple[str, str, int]]) -> list[Stage]:
-    """Rows for a funnel from (key, label, count), widest first."""
+def _share(count: int, whole: int) -> int | None:
+    return round(100 * count / whole) if whole else None
+
+
+def funnel(
+    stages: list[tuple[str, str, int]],
+    before: dict[str, int] | None = None,
+    href: cabc.Callable[[str], str] | None = None,
+) -> list[Stage]:
+    """Rows for a funnel from (key, label, count), widest first. ``before`` has the counts
+    of the period before by key; ``href`` gives the link of a stage."""
     top = stages[0][2] if stages else 0
     rows = []
     for n, (key, label, count) in enumerate(stages):
-        width = round(100 * count / top, 1) if top else 0.0
-        if n == 0:
-            rows.append(Stage(key, label, count, width))
-            continue
-        _, before_label, before = stages[n - 1]
-        share = round(100 * count / before) if before else None
-        rows.append(Stage(key, label, count, width, share, before_label.lower()))
+        above_key, above_label, above = stages[n - 1] if n else ("", "", 0)
+        was = before.get(key) if before else None
+        rows.append(
+            Stage(
+                key,
+                label,
+                count,
+                width=round(100 * count / top, 1) if top else 0.0,
+                share=_share(count, above) if n else None,
+                of=above_label.lower(),
+                before=was,
+                share_before=_share(was, before.get(above_key, 0))
+                if n and before and was
+                else None,
+                href=href(key) if href else "",
+            )
+        )
     return rows
 
 
@@ -101,7 +128,7 @@ def applications_context(data: dict[str, t.Any], before: dict[str, t.Any]) -> di
         ("interview", "Interview", data["interview"]),
     ]
     return {
-        "funnel": funnel(stages),
+        "funnel": funnel(stages, before),
         "chart": web_charts.bar_chart(points),
         "median": _number(data["median_days"]),
         "median_before": _number(before["median_days"]),
@@ -109,31 +136,83 @@ def applications_context(data: dict[str, t.Any], before: dict[str, t.Any]) -> di
     }
 
 
-@router.get("/analytics", response_class=fastapi_responses.HTMLResponse)
-def analytics_page(
-    request: fastapi.Request, session: web_deps.SessionDep, period: str = ""
-) -> fastapi_responses.HTMLResponse:
+def _list_href(period: analytics_periods.Period, group: str) -> str:
+    return f"/analytics/vacancies?period={period.start.isoformat()}&group={group}"
+
+
+def vacancies_context(
+    period: analytics_periods.Period, data: dict[str, int], before: dict[str, int]
+) -> dict[str, t.Any]:
+    """What the Vacancies section draws: the funnel and the groups outside it, every count
+    with the link to its list."""
+    stages = [(key, label, data[key]) for key, (label, _) in analytics_vacancies.STAGES.items()]
+    return {
+        "funnel": funnel(stages, before, lambda key: _list_href(period, key)),
+        "outside": [
+            (key, label, _list_href(period, key))
+            for key, (label, _) in analytics_vacancies.OUTSIDE.items()
+        ],
+    }
+
+
+def _chosen(session: sa_orm.Session, period: str) -> tuple[str, analytics_periods.Period, bool]:
+    """The length from Settings, the period that contains the day asked for (the current
+    one for a bad or future day) and whether it is the current one."""
     length = analytics_periods.load_length(session)
     current = analytics_periods.current(length)
     try:
         chosen = analytics_periods.containing(length, dt.date.fromisoformat(period))
     except ValueError:
         chosen = current
-    if chosen > current:
-        chosen = current
+    chosen = min(chosen, current)
+    return length, chosen, chosen == current
+
+
+@router.get("/analytics/vacancies", response_class=fastapi_responses.HTMLResponse)
+def analytics_vacancies_page(
+    request: fastapi.Request,
+    session: web_deps.SessionDep,
+    period: str = "",
+    group: str = "arrived",
+) -> fastapi_responses.HTMLResponse:
+    """The vacancies behind one number of the Vacancies section."""
+    if group not in analytics_vacancies.GROUPS:
+        raise fastapi.HTTPException(status_code=404, detail="Unknown group")
+    _, chosen, is_current = _chosen(session, period)
+    context = {
+        "period": chosen,
+        "is_current": is_current,
+        "group": group,
+        "label": analytics_vacancies.GROUPS[group][0],
+        "groups": {key: label for key, (label, _) in analytics_vacancies.GROUPS.items()},
+        "vacancies": analytics_vacancies.listing(session, chosen, group),
+    }
+    return web_templating.templates.TemplateResponse(request, "analytics_vacancies.html", context)
+
+
+@router.get("/analytics", response_class=fastapi_responses.HTMLResponse)
+def analytics_page(
+    request: fastapi.Request, session: web_deps.SessionDep, period: str = ""
+) -> fastapi_responses.HTMLResponse:
+    length, chosen, is_current = _chosen(session, period)
+    current = analytics_periods.current(length)
     report = analytics_reports.load(session, chosen)
     previous = analytics_reports.load(session, analytics_periods.previous(length, chosen))
     stored = analytics_reports.stored_periods(session, length)[:PICKER]
     context = {
         "report": report,
         "previous": previous,
-        "is_current": chosen == current,
+        "is_current": is_current,
         "picker": [PickerItem(current, True)] + [PickerItem(p, False) for p in stored],
         "length_label": analytics_periods.LENGTHS[length],
         "sections": analytics_reports.SECTIONS,
         "empty": session.scalar(sa.select(models.Opportunity.id).limit(1)) is None,
         "totals_numbers": analytics_totals.NUMBERS,
         "new_by_day": web_charts.bar_chart(day_points(report.data["totals"]["new_by_day"])),
+        "log_start": analytics_totals.log_start(session),
+        "vacancies": vacancies_context(
+            chosen, report.data["vacancies"], previous.data["vacancies"]
+        ),
         "applications": applications_context(
             report.data["applications"], previous.data["applications"]
         ),

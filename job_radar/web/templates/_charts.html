@@ -25,3 +25,18 @@
   </details>
 </figure>
 {% endmacro %}
+
+{# A funnel: one bar per stage from one baseline, the count next to the bar (a link when
+   the stage has a list behind it), its share of the stage before and the period before. #}
+{% macro funnel(stages, label) %}
+<div class="funnel" aria-label="{{ label }}">
+  {% for stage in stages %}
+  <div class="funnel-label">{{ stage.label }}</div>
+  <div class="funnel-track" title="{{ stage.label }}: {{ stage.count }}">
+    <div class="funnel-bar" style="--share: {{ stage.width / 100 }}"></div>
+    {% if stage.href and stage.count %}<a class="funnel-count" href="{{ stage.href }}" data-stage="{{ stage.key }}">{{ stage.count }}</a>{% else %}<span class="funnel-count" data-stage="{{ stage.key }}">{{ stage.count }}</span>{% endif %}
+    <span class="funnel-share">{% if stage.share is not none %}{{ stage.share }}% of {{ stage.of }}{% endif %}{% if stage.before is not none %}{% if stage.share is not none %} · {% endif %}before: {{ stage.before }}{% if stage.share_before is not none %}, {{ stage.share_before }}%{% endif %}{% endif %}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}

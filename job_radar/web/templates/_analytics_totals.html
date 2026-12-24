@@ -8,5 +8,8 @@
   </div>
   {% endfor %}
 </div>
+{% if log_start is none or report.period.start < log_start %}
+<p class="small muted mt-2 mb-0" id="log-note">Decisions and Marked interested come from the action log{% if log_start %}, which starts on {{ log_start.strftime("%d.%m.%Y") }}: what you decided before that day is not counted{% else %}, which is empty so far{% endif %}.</p>
+{% endif %}
 <h3 class="chart-title">New vacancies by day</h3>
 {{ charts.bars(new_by_day, "New vacancies by day", "vacancies") }}

@@ -239,3 +239,96 @@ def test_funnel_rows_have_the_width_and_the_share_of_the_stage_before():
     ]
     empty = routes_analytics.funnel([("a", "Sent", 0), ("b", "Answered", 0)])
     assert [(row.width, row.share) for row in empty] == [(0.0, None), (0.0, None)]
+
+
+def test_funnel_rows_carry_the_period_before_and_the_link():
+    rows = routes_analytics.funnel(
+        [("a", "Sent", 8), ("b", "Answered", 4)],
+        {"a": 10, "b": 5},
+        lambda key: f"/list/{key}",
+    )
+    assert [(row.before, row.share_before, row.href) for row in rows] == [
+        (10, None, "/list/a"),
+        (5, 50, "/list/b"),
+    ]
+
+
+def vacancies_number(text: str, key: str) -> int:
+    found = re.search(rf'data-vacancies="{key}">(?:<a [^>]*>)?(\d+)<', text)
+    return int(found.group(1))
+
+
+def state_vacancy(session, title: str, state: models.OpportunityState, created: dt.datetime):
+    session.add(
+        models.Opportunity(
+            title=title,
+            company=dedup.get_or_create_company(session, "Acme"),
+            state=state,
+            created_at=created,
+        )
+    )
+    session.commit()
+
+
+def test_vacancies_section_shows_the_funnel_with_links_to_the_lists(client, session):
+    now = dt.datetime.now(dt.UTC)
+    state_vacancy(session, "Auto", models.OpportunityState.AUTO_IGNORE, now)
+    state_vacancy(session, "Fresh", models.OpportunityState.NEW, now)
+    state_vacancy(session, "Liked", models.OpportunityState.INTERESTED, now)
+    state_vacancy(session, "Sent", models.OpportunityState.APPLIED, now)
+    text = client.get("/analytics").text
+    assert 'id="section-vacancies"' in text
+    stages = [stage(text, key) for key in ("arrived", "passed", "reviewed", "interested")]
+    assert stages == [4, 3, 2, 2]
+    assert "75% of arrived" in text
+    assert (vacancies_number(text, "auto_ignored"), vacancies_number(text, "to_review")) == (1, 1)
+    assert vacancies_number(text, "ignored") == 0
+    start = analytics_periods.current("week").start.isoformat()
+    assert f'href="/analytics/vacancies?period={start}&amp;group=interested"' in text
+    # the sections follow the funnel: what arrived, then what was sent
+    assert text.index('id="section-vacancies"') < text.index('id="section-applications"')
+
+
+def test_the_list_behind_a_number(client, session):
+    now = dt.datetime.now(dt.UTC)
+    state_vacancy(session, "Liked one", models.OpportunityState.INTERESTED, now)
+    state_vacancy(session, "Sent one", models.OpportunityState.APPLIED, now)
+    state_vacancy(session, "Fresh one", models.OpportunityState.NEW, now)
+    state_vacancy(session, "Old one", models.OpportunityState.APPLIED, now - dt.timedelta(days=60))
+    start = analytics_periods.current("week").start.isoformat()
+    text = client.get(f"/analytics/vacancies?period={start}&group=interested").text
+    assert "Interested · " + analytics_periods.current("week").label in text
+    assert "2 vacancies." in text
+    assert "Liked one" in text and "Sent one" in text
+    assert "Fresh one" not in text and "Old one" not in text
+    assert re.search(r'<a href="/opportunities/\d+">Sent one</a>', text)
+    # without a group it lists everything that arrived
+    assert "3 vacancies." in client.get(f"/analytics/vacancies?period={start}").text
+    empty = client.get(f"/analytics/vacancies?period={start}&group=ignored").text
+    assert 'id="vacancies-empty"' in empty
+
+
+def test_an_unknown_group_is_not_found(client):
+    assert client.get("/analytics/vacancies?group=nope").status_code == 404
+
+
+def test_totals_say_since_when_decisions_are_logged(client, session):
+    # no decision logged at all
+    assert "which is empty so far" in client.get("/analytics").text
+    week = last_week()
+    start, _ = week.bounds(None)
+    vacancy(session, start + dt.timedelta(hours=1))
+    session.add(
+        models.UserAction(
+            opportunity_id=1,
+            from_state=models.OpportunityState.NEW,
+            to_state=models.OpportunityState.INTERESTED,
+            created_at=start + dt.timedelta(days=2),
+        )
+    )
+    session.commit()
+    # the log starts inside last week: that week says so, the current one does not
+    assert 'id="log-note"' in client.get(f"/analytics?period={week.start.isoformat()}").text
+    current = client.get("/analytics").text
+    assert 'id="log-note"' not in current
+    assert total(client.get(f"/analytics?period={week.start.isoformat()}").text, "interested") == 1

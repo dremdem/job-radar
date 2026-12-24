@@ -64,13 +64,17 @@ class Outcome:
     def first(self) -> Answer | None:
         return self.answers[0] if self.answers else None
 
+    def first_of(self, kind: str) -> Answer | None:
+        """The first answer of this kind, if any."""
+        return next((answer for answer in self.answers if answer.kind == kind), None)
+
     @property
     def interview(self) -> bool:
-        return any(answer.kind == INTERVIEW for answer in self.answers)
+        return self.first_of(INTERVIEW) is not None
 
     @property
     def rejected(self) -> bool:
-        return any(answer.kind == REJECTION for answer in self.answers)
+        return self.first_of(REJECTION) is not None
 
     @property
     def date_known(self) -> bool:
