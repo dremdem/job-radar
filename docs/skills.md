@@ -148,7 +148,9 @@ Under the gap table the Skills page lists **Not in the dictionary**: what Claude
 
 This is how the dictionary grows: a term that keeps coming back gets an [entry](#how-to-add-an-entry), and from then on it is found in every description, not only where Claude saw a gap. After the edit the stored descriptions are read again (the next syncs, or `job-radar skills backfill`), and the term leaves the list.
 
-- A gap is cut to its head, as in the table: `Temporal (workflow engine)` and `temporal: durable workflows` are one term, Temporal.
+- A gap is cut to its head, as in the table: `Temporal (workflow engine)` and `temporal: durable workflows` are one term, Temporal. A slash inside a word is a part of the name (`PL/SQL`, `CAN/LIN`), a slash with spaces around it is not.
+- A gap that lists several tools (`GDAL, Rasterio, Kafka`) gives one term per tool, and only for the tools the dictionary does not know: here GDAL and Rasterio. Commas, semicolons and a slash with spaces around it part the tools.
+- A gap that names one thing is known when any entry matches it, also inside its brackets: `Message brokers (Kafka)` is not a term.
 - A vacancy counts once per term.
 - Gaps that are not technologies (a degree, years, a language) are not listed here; they stay under "Not technologies".
 - The local model is asked only about entries of the dictionary, so it never names an unknown term.

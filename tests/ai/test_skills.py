@@ -204,3 +204,52 @@ def test_skills_page_lists_unknown_terms(client, session):
     section = text.split('id="unknown-terms"')[1]
     assert "Temporal" in section and f"/opportunities/{o.id}" in section
     assert "skills.yaml" in section
+
+
+@pytest.mark.parametrize(
+    ("raw", "terms"),
+    [
+        # one tool per term, whatever the combination
+        ("GDAL, Rasterio, GeoPandas", ["GDAL", "Rasterio", "GeoPandas"]),
+        ("ArcGIS Pro; QGIS", ["ArcGIS Pro", "QGIS"]),
+        ("Houdini FX / VEX", ["Houdini FX", "VEX"]),
+        # a known tool in the list does not hide the others
+        ("Kafka, Temporal, Docker", ["Temporal"]),
+        # a slash inside a name is a part of it
+        ("CAN/LIN buses", ["CAN/LIN buses"]),
+        ("A/B experiments", []),
+        ("A/B-тесты", []),
+        # the head, as in the gap table
+        ("Temporal (workflow engine)", ["Temporal"]),
+        ("n8n: automation of workflows", ["n8n"]),
+        # known by what stands in the brackets
+        ("Message brokers (Kafka)", []),
+        ("Kubernetes in production", []),
+        # not technologies
+        ("5+ years of experience, Fluent German", []),
+        ("", []),
+    ],
+)
+def test_unknown_terms_of_a_gap(raw, terms):
+    assert ai_skills.unknown_terms(raw) == terms
+
+
+def test_a_name_is_not_cut_at_a_slash_inside_a_word():
+    assert ai_skills.normalize("PL/SQL packages") == "PL/SQL packages"
+    assert ai_skills.normalize("Terraform / CloudFormation") == "Terraform"
+    assert ai_skills.normalize("Elm / PureScript") == "Elm"
+
+
+def test_a_list_of_tools_counts_each_once_per_vacancy(session):
+    first = ai_analysis_fakes.add_vacancy(session, title="GIS A")
+    second = ai_analysis_fakes.add_vacancy(session, title="GIS B")
+    claude(session, first, [gap("GDAL, Rasterio, Kafka"), gap("Rasterio")])
+    claude(session, second, [gap("ArcGIS Pro, GDAL")])
+
+    report = ai_skills.build_report(session, profile_stack.Profile())
+    assert {term.name: term.vacancies for term in report.unknown} == {
+        "GDAL": 2,
+        "Rasterio": 1,
+        "ArcGIS Pro": 1,
+    }
+    assert report.unknown[0].name == "GDAL"

@@ -14,6 +14,7 @@ Usage:
 import collections
 import dataclasses
 import datetime as dt
+import functools
 import re
 
 import sqlalchemy as sa
@@ -33,12 +34,18 @@ _NON_TECH = re.compile(
     r"язык|fluent|домен|domain|fintech|финтех|industry|отрасл",
     re.IGNORECASE,
 )
-_HEAD = re.compile("\\s*[(:\u2014\u2013/]\\s*|\\s+-\\s+")
+# Where the name of a gap ends: a bracket, a colon, a dash, a slash with spaces around it.
+# A slash inside a word is a part of the name: "A/B testing", "TCP/IP", "PL/SQL".
+_HEAD = re.compile("\\s*[(:\u2014\u2013]\\s*|\\s+[-/]\\s+")
+# What parts the tools of a gap that lists several: "GDAL, Rasterio", "Houdini FX / VEX".
+_LIST = re.compile(r"\s*[,;]\s*|\s+/\s+")
 _BLOCKING_FORMAT = re.compile(r"\b(hybrid|on-?site)\b", re.IGNORECASE)
 
 
+@functools.lru_cache(maxsize=65536)
 def normalize(raw: str) -> str | None:
-    """The catalogue name of a gap, its cleaned head, or None for a non-tech gap."""
+    """The catalogue name of a gap, its cleaned head, or None for a non-tech gap.
+    Remembered, like ``_known``: the report asks about the same gaps on every load."""
     text = " ".join(str(raw).split())
     if not text:
         return None
@@ -49,6 +56,34 @@ def normalize(raw: str) -> str | None:
         return None
     head = _HEAD.split(text)[0].strip()
     return head[:40] or None
+
+
+@functools.lru_cache(maxsize=65536)
+def _known(text: str) -> bool:
+    """Whether an entry of the dictionary of skills matches the text. Remembered: the
+    same gaps come back on every load of the page, and the dictionary does not change
+    while the app runs."""
+    lowered = text.lower()
+    return any(
+        skill.possible(lowered) and skill.search(text) for skill in profile_skills.DICTIONARY
+    )
+
+
+def unknown_terms(raw: str) -> list[str]:
+    """What a gap names that the dictionary of skills does not know, one term per tool.
+    A gap that lists several tools gives each of them that is unknown; a gap that names
+    one thing is known when any entry matches it, also in its brackets. Gaps that are not
+    technologies give nothing."""
+    text = " ".join(str(raw).split())
+    parts = [part.strip() for part in _LIST.split(text.split("(")[0]) if part.strip()]
+    if len(parts) <= 1 and _known(text):
+        return []
+    terms = []
+    for part in parts:
+        head = _HEAD.split(part)[0].strip()[:40]
+        if head and not _known(part) and not _NON_TECH.search(part) and head not in terms:
+            terms.append(head)
+    return terms
 
 
 def _short(raw: str) -> str:
@@ -203,13 +238,13 @@ def build_report(
             for g in result.get("gaps") or []:
                 if not isinstance(g, dict):
                     continue
-                name = normalize(g.get("skill", ""))
+                name = normalize(str(g.get("skill", "")))
                 if name is None:
                     non_tech[_short(g.get("skill", ""))] += 1
                     blocked = blocked or bool(g.get("blocker"))
                     continue
-                if not profile_skills.mentioned(str(g.get("skill") or "")):
-                    term = unknown.setdefault(name.lower(), UnknownTerm(name))
+                for found in unknown_terms(g.get("skill", "")):
+                    term = unknown.setdefault(found.lower(), UnknownTerm(found))
                     if o.id not in {example.opportunity_id for example in term.examples}:
                         quote = str(g.get("quote") or "")
                         term.examples.append(Example(o.id, o.title, o.company.name, quote))
@@ -226,7 +261,7 @@ def build_report(
             for item in analysis.stack or []:
                 if item.get("status") != "required":
                     continue
-                name = normalize(item["skill"]) or item["skill"]
+                name = normalize(str(item["skill"])) or item["skill"]
                 if profile.level(name) != "known":
                     must.setdefault(name, str(item.get("quote") or ""))
         if scoring_language.vacancy_language(o.title, scoring_description.latest_description(o)):
