@@ -125,16 +125,32 @@ No model is asked, so this is a reading of words, not of meaning: "we are moving
 |---|---|---|
 | `regex` | The reading above, for every entry of the dictionary | `required`, `nice_to_have` or empty |
 | `local` | The local model's [stack check](ai.md#stack-vs-your-cv), for the `gap` entries your profile lacks, when the vacancy had it | `required`, `nice_to_have`, `alternative` (one of several, and you have another), `not_needed` (named, not asked of you) |
+| `claude` | The gaps of Claude's [analysis](claude.md) of the vacancy: what it asks for and your CV lacks. Only the gaps that name an entry of the dictionary; the rest goes to [Unknown terms](#unknown-terms) | `required` (a must-have), `nice_to_have` |
 
-Both are kept, each in its own row. Where a count needs one answer per skill, the model's is taken where the model was asked, the text's otherwise (`scoring_skills.resolved`).
+All are kept, each in its own row. Where a count needs one answer per skill, the later source in this table wins: Claude's answer where Claude named the skill, the local model's where it was asked, the text's otherwise (`scoring_skills.resolved`).
+
+Claude analyses a vacancy, not one text of it, so its rows are stored with the latest description of the vacancy. Claude lists only what you lack: a skill without a `claude` row is not "not required", it is simply not a gap.
 
 ### When it is stored
 
 - **The Skills step of a sync**, after the AI analysis: every description that has no rows yet, and every one whose rows are out of date. At most 2000 descriptions per sync, the newest first, so a sync stays short; the step says how many are left.
 - **`uv run job-radar skills backfill`** reads all that is due, in batches, and prints its progress. Run it once after an upgrade that brings this table, and after editing the dictionary if you do not want to wait for a few syncs. It can be stopped: the next run goes on. `--all` reads every description again.
 
-A description is out of date when the dictionary file changed since it was read, or when the local model answered about its stack after it was read. `job_snapshots.skills_version` keeps what it was read with. Reading again replaces the rows of that description; rows of other descriptions are not touched.
+A description is out of date when the dictionary file changed since it was read, when the local model answered about its stack after it was read, or when Claude finished an analysis of its vacancy after that. `job_snapshots.skills_version` keeps what it was read with. Reading again replaces the rows of that description; rows of other descriptions are not touched.
 
 A new description of the same vacancy is a new snapshot with rows of its own; the rows of the older text stay with the older snapshot.
 
 Code: `scoring/skills.py` (`sections`, `extract`, `store_pending`, `resolved`), `jobs/pipeline.py::store_skills`.
+
+## Unknown terms
+
+Under the gap table the Skills page lists **Not in the dictionary**: what Claude named as a gap and no entry of the dictionary matches, with the number of vacancies that ask for it and the vacancies themselves. It follows the page's period and "Count" choice, like the table above it.
+
+This is how the dictionary grows: a term that keeps coming back gets an [entry](#how-to-add-an-entry), and from then on it is found in every description, not only where Claude saw a gap. After the edit the stored descriptions are read again (the next syncs, or `job-radar skills backfill`), and the term leaves the list.
+
+- A gap is cut to its head, as in the table: `Temporal (workflow engine)` and `temporal: durable workflows` are one term, Temporal.
+- A vacancy counts once per term.
+- Gaps that are not technologies (a degree, years, a language) are not listed here; they stay under "Not technologies".
+- The local model is asked only about entries of the dictionary, so it never names an unknown term.
+
+Code: `ai/skills.py` (`UnknownTerm`, `build_report`).

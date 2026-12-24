@@ -64,7 +64,7 @@ Raw text of a vacancy at a point in time. Unique on `(source_record_id, content_
 | `raw_text` | |
 | `content_hash` | SHA-256 of `raw_text` |
 | `retrieved_at` | UTC |
-| `skills_version` | What its skill mentions were stored with: the version of the dictionary, plus `+local` when the local model's stack answer is among them. Empty: not read yet. See [OpportunitySkill](#opportunityskill) |
+| `skills_version` | What its skill mentions were stored with: the version of the dictionary, plus `+local` when the local model's stack answer is among them and `+claude<id>` with the Claude analysis whose gaps are. Empty: not read yet. See [OpportunitySkill](#opportunityskill) |
 
 ## Application
 
@@ -221,7 +221,7 @@ A skill of the [dictionary](skills.md#the-dictionary) named in one description (
 | `opportunity_id` | The vacancy of that description; moves with it when two vacancies are merged |
 | `skill` | The canonical name of the dictionary entry |
 | `requirement` | `required`, `nice_to_have`, `alternative`, `not_needed`; empty: named, and no more is known |
-| `source` | `regex`: read from the text. `local`: the local model's answer in the stack check |
+| `source` | `regex`: read from the text. `local`: the local model's answer in the stack check. `claude`: a gap of Claude's analysis, stored with the latest description of the vacancy |
 
 ## QueueSnapshot
 

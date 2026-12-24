@@ -3,7 +3,9 @@
 Claude's analyses list the skills each vacancy needs that the user lacks. The report
 normalizes them to catalogue names, counts must-have and nice-to-have mentions, and
 ``best_set`` picks the few technologies that would complete the most vacancies.
-``build_report`` builds it for the Skills page. See docs/skills.md (#154).
+``build_report`` builds it for the Skills page, together with the list of what Claude
+named and the dictionary of skills (``profile.skills``) does not know yet
+(``UnknownTerm``). See docs/skills.md (#154).
 
 Usage:
     import job_radar.ai.skills as ai_skills
@@ -18,6 +20,7 @@ import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
 import job_radar.models as models
+import job_radar.profile.skills as profile_skills
 import job_radar.profile.stack as profile_stack
 import job_radar.scoring.description as scoring_description
 import job_radar.scoring.findings as scoring_findings
@@ -81,6 +84,19 @@ class SkillRow:
 
 
 @dataclasses.dataclass
+class UnknownTerm:
+    """Something Claude named as a gap that the dictionary of skills does not know: a
+    candidate for a new entry, with the vacancies that ask for it."""
+
+    name: str
+    examples: list[Example] = dataclasses.field(default_factory=list)
+
+    @property
+    def vacancies(self) -> int:
+        return len(self.examples)
+
+
+@dataclasses.dataclass
 class Report:
     """The whole skills gap report shown on the Skills page."""
 
@@ -89,6 +105,8 @@ class Report:
     vacancies: int
     best: dict[int, list[str]]
     best_unlocks: dict[int, int]
+    # what the dictionary does not know yet, the most asked for first
+    unknown: list[UnknownTerm] = dataclasses.field(default_factory=list)
 
 
 def _ignored_for_stack(session: sa_orm.Session, opportunity: models.Opportunity) -> bool:
@@ -146,6 +164,7 @@ def build_report(
     rows: dict[str, SkillRow] = {}
     non_tech: collections.Counter = collections.Counter()
     unlockable: list[set[str]] = []
+    unknown: dict[str, UnknownTerm] = {}
     counted = 0
 
     def row(name: str) -> SkillRow:
@@ -189,6 +208,11 @@ def build_report(
                     non_tech[_short(g.get("skill", ""))] += 1
                     blocked = blocked or bool(g.get("blocker"))
                     continue
+                if not profile_skills.mentioned(str(g.get("skill") or "")):
+                    term = unknown.setdefault(name.lower(), UnknownTerm(name))
+                    if o.id not in {example.opportunity_id for example in term.examples}:
+                        quote = str(g.get("quote") or "")
+                        term.examples.append(Example(o.id, o.title, o.company.name, quote))
                 if profile.level(name) == "known":
                     continue
                 target = must if g.get("requirement") == "must_have" else nice
@@ -229,7 +253,8 @@ def build_report(
     ordered = sorted(rows.values(), key=lambda r: (-r.unlock, -r.must, -r.nice, r.name))
     best = {k: best_set(unlockable, k) for k in (1, 2, 3)}
     best_unlocks = {k: sum(1 for m in unlockable if m <= set(chosen)) for k, chosen in best.items()}
-    return Report(ordered, non_tech, counted, best, best_unlocks)
+    terms = sorted(unknown.values(), key=lambda term: (-term.vacancies, term.name.lower()))
+    return Report(ordered, non_tech, counted, best, best_unlocks, terms)
 
 
 SORTS = {

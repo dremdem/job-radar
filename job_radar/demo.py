@@ -310,20 +310,21 @@ def _add(session: sa_orm.Session, demo: Demo) -> None:
             **demo.ai,
         )
         session.add(analysis)
-    # as the Skills step of a sync would: the demand analytics have something to count
-    scoring_skills.store(session, snapshot, opportunity.id, analysis)
+    claude = None
     if demo.claude:
-        session.add(
-            models.ClaudeAnalysis(
-                opportunity_id=opportunity.id,
-                state="done",
-                model="demo",
-                prompt_version=claude_prompt.PROMPT_VERSION,
-                # never started: it does not count toward the daily cap
-                finished_at=now,
-                result=claude_analysis._check_quotes(dict(demo.claude), demo.description),
-            )
+        claude = models.ClaudeAnalysis(
+            opportunity_id=opportunity.id,
+            state="done",
+            model="demo",
+            prompt_version=claude_prompt.PROMPT_VERSION,
+            # never started: it does not count toward the daily cap
+            finished_at=now,
+            result=claude_analysis._check_quotes(dict(demo.claude), demo.description),
         )
+        session.add(claude)
+        session.flush()
+    # as the Skills step of a sync would: the demand analytics have something to count
+    scoring_skills.store(session, snapshot, opportunity.id, analysis, claude)
 
 
 def seed_demo(session: sa_orm.Session) -> int:

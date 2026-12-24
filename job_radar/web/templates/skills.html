@@ -52,6 +52,28 @@
   {% endfor %}
   </tbody>
 </table></div>
+{% if report.unknown %}
+<section class="panel-card" id="unknown-terms">
+  <div class="card-label">Not in the dictionary</div>
+  <p class="small muted">What Claude named as a gap and the dictionary of skills does not know. A term that keeps coming back is worth an entry in <code>job_radar/profile/skills.yaml</code>: then it is counted in every description, not only where Claude saw a gap. How: docs/skills.md.</p>
+  <div class="table-wrap">
+  <table class="table data-table align-top">
+    <thead><tr><th>Term</th><th>Vacancies</th></tr></thead>
+    <tbody>
+    {% for term in report.unknown[:30] %}
+    <tr>
+      <td><details><summary class="fold"><b>{{ term.name }}</b></summary>
+        <ul class="small mb-1">{% for e in term.examples[:8] %}<li><a href="/opportunities/{{ e.opportunity_id }}">{{ e.title }}</a> · {{ e.company }}{% if e.quote %} <span class="muted">“{{ e.quote | truncate(120, true, "…") }}”</span>{% endif %}</li>{% endfor %}
+        {% if term.examples | length > 8 %}<li class="muted">… {{ term.examples | length - 8 }} more</li>{% endif %}</ul>
+      </details></td>
+      <td class="mono" data-label="Vacancies">{{ term.vacancies }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if report.unknown | length > 30 %}<p class="small muted mb-0">… and {{ report.unknown | length - 30 }} more, each in fewer vacancies.</p>{% endif %}
+</section>
+{% endif %}
 {% if report.non_tech %}
 <section class="panel-card">
   <div class="card-label">Not technologies</div>
