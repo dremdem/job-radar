@@ -1,0 +1,62 @@
+{# What became of the applications sent in the period (docs/analytics.md#applications-of-the-period).
+   `data` is this period, `before` the one before; `applications` holds the funnel and the chart. #}
+{% if data.sent %}
+<div class="funnel" aria-label="From sent to interview">
+  {% for stage in applications.funnel %}
+  <div class="funnel-label">{{ stage.label }}</div>
+  <div class="funnel-track" title="{{ stage.label }}: {{ stage.count }}">
+    <div class="funnel-bar" style="--share: {{ stage.width / 100 }}"></div>
+    <span class="funnel-count" data-stage="{{ stage.key }}">{{ stage.count }}</span>
+    {% if stage.share is not none %}<span class="funnel-share">{{ stage.share }}% of {{ stage.of }}</span>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+<div class="stat-grid stat-grid-auto">
+  <div class="stat">
+    <div class="stat-label">Sent</div>
+    <div class="stat-value" data-applications="sent">{{ data.sent }}</div>
+    <div class="stat-note">{{ before.sent }} in the period before</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Rejected</div>
+    <div class="stat-value" data-applications="rejected">{{ data.rejected }}</div>
+    <div class="stat-note">{{ before.rejected }} in the period before</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">No answer yet</div>
+    <div class="stat-value" data-applications="silent">{{ data.silent }}</div>
+    <div class="stat-note">{{ data.waiting }} of them for more than {{ applications.waiting_days }} days</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Median days to the first answer</div>
+    <div class="stat-value" data-applications="median">{{ applications.median if applications.median is not none else "—" }}</div>
+    <div class="stat-note">{% if data.timed %}from {{ data.timed }} answered{% else %}no answer with a known date{% endif %}{% if applications.median_before is not none %} · {{ applications.median_before }} in the period before{% endif %}</div>
+  </div>
+</div>
+{% if data.timed %}
+<h3 class="chart-title">Days to the first answer</h3>
+{{ charts.bars(applications.chart, "Days to the first answer", "applications", "Days") }}
+{% endif %}
+{% if data.rows %}
+<details class="mt-2"{% if data.rows | length <= 15 %} open{% endif %}>
+  <summary class="chart-title">The {{ data.sent }} application{{ "" if data.sent == 1 else "s" }}</summary>
+  <div class="table-wrap"><table class="table data-table align-top mb-0">
+    <thead><tr><th>Applied</th><th>Company</th><th>Role</th><th>First answer</th><th class="text-end">Days</th><th>Now</th></tr></thead>
+    <tbody>
+    {% for row in data.rows %}
+    <tr>
+      <td class="text-nowrap">{{ row.applied }}</td>
+      <td><a href="/applications?company={{ row.company | urlencode }}">{{ row.company }}</a></td>
+      <td>{% if row.opportunity_id %}<a href="/opportunities/{{ row.opportunity_id }}">{{ row.role or "open the vacancy" }}</a>{% else %}{{ row.role or "—" }}{% endif %}</td>
+      <td class="text-nowrap">{% if row.first_kind %}{{ row.first_kind }} · {{ row.first_at }}{% else %}<span class="muted">none</span>{% endif %}</td>
+      <td class="text-end">{% if row.days is not none %}{{ row.days }}{% elif row.first_kind %}<span class="muted" title="hh.ru sends nothing when you apply, so the application date is unknown">?</span>{% endif %}</td>
+      <td>{% if row.rejected %}<span class="pill pill-rejected">rejected</span>{% elif row.interview %}<span class="pill pill-interview">interview</span>{% elif row.first_kind %}<span class="pill pill-applied">replied</span>{% elif row.waiting_days is not none and row.waiting_days > applications.waiting_days %}<span class="item-warn">waiting {{ row.waiting_days }} days</span>{% else %}<span class="muted">waiting {{ row.waiting_days }} days</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+{% else %}
+<p class="muted mt-2 mb-0">No application was sent in this period.</p>
+{% endif %}

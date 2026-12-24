@@ -69,6 +69,10 @@ Linked mail without an event gets a rule-based label in `detected_event` (a hint
 - `recruiter_outreach`: the thread was started by someone else and is not an ATS or LinkedIn notification;
 - `other`.
 
+## Answers
+
+Which of these records count as the company's answer to an application, and to which application an answer belongs, is defined in one place, `history/answers.py`, and described in [analytics.md](analytics.md#what-an-answer-is).
+
 ## In the queue
 
 - **contacted · N** with the latest events, **expanded by default**: date, type, role or subject, link to the Gmail thread; an extra warning when you already applied. **Expand all** / **Collapse all** above the queue toggle every list at once;

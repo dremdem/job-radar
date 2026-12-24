@@ -1,10 +1,11 @@
 """Analytics reports: the sections, and their stored results for finished periods.
 
 ``SECTIONS`` is the registry: each ``Section`` has a key, a title and a function that
-counts its numbers for a ``Period``. ``compute`` runs them live. ``build`` stores the
-result of a finished period in ``AnalyticsReport``, once per section; ``build_due`` does
-that for every finished period that has no report yet (the server calls it on start, the
-sync as its last step). ``load`` gives the page a ``Report``: the stored one for a
+counts its numbers for a ``Period``; a ``live`` section is never stored. ``compute`` runs
+them live. ``build`` stores the result of a finished period in ``AnalyticsReport``, once
+per section; ``build_due`` does that for every finished period that has no report yet
+(the server calls it on start, the sync as its last step). ``load`` gives the page a
+``Report``: the stored one for a
 finished period, a live count otherwise. See docs/analytics.md#reports.
 
 Usage:
@@ -20,6 +21,7 @@ import sqlalchemy as sa
 import sqlalchemy.exc as sa_exc
 import sqlalchemy.orm as sa_orm
 
+import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.totals as analytics_totals
 import job_radar.models as models
@@ -40,9 +42,15 @@ class Section:
     key: str
     title: str
     build: Build
+    # Counted from the data as it is now and never stored: for numbers that keep changing
+    # after the period is over, like what became of its applications.
+    live: bool = False
 
 
-SECTIONS: list[Section] = [Section("totals", "Totals", analytics_totals.build)]
+SECTIONS: list[Section] = [
+    Section("totals", "Totals", analytics_totals.build),
+    Section("applications", "Applications of the period", analytics_applications.build, live=True),
+]
 
 
 @dataclasses.dataclass
@@ -86,11 +94,13 @@ def build(
     tz: dt.tzinfo | None = None,
 ) -> list[str]:
     """Store the sections of ``period`` that are not stored yet (all of them with
-    ``rebuild``). Returns the keys stored. Whether the period is finished is the caller's
-    question."""
+    ``rebuild``); live sections are never stored. Returns the keys stored. Whether the
+    period is finished is the caller's question."""
     rows = _rows(session, period)
     done = []
     for section in SECTIONS:
+        if section.live:
+            continue
         row = rows.get(section.key)
         if row is not None and not rebuild:
             continue
@@ -161,7 +171,8 @@ def load(
     tz: dt.tzinfo | None = None,
 ) -> Report:
     """The stored report of a finished period, or a live count when there is none or the
-    period is not over. A section missing from a stored report is counted live."""
+    period is not over. A live section, and a section missing from a stored report, is
+    counted now."""
     rows = _rows(session, period) if period.finished(now, tz) else {}
     if not rows:
         return Report(period, compute(session, period, tz))

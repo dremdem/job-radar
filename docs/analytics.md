@@ -2,7 +2,7 @@
 
 Numbers about your search, one report per period. Link **Analytics** in the header, next to Log.
 
-This page is the base the analytics sections stand on ([#96](https://github.com/dremdem/job-radar/issues/96)): the period, stored reports, when they are built, and the first section, **Totals**. Each later section adds its own part to the page and to the stored report.
+This page is the base the analytics sections stand on ([#96](https://github.com/dremdem/job-radar/issues/96)): the period, stored reports, when they are built, and the sections: **Totals** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
 
 ## Period
 
@@ -24,6 +24,8 @@ A report is what the sections counted for one period. There are two kinds:
 
 - **The current period is counted live.** Open the page and the numbers are as of now. Nothing is stored, because the period is not over.
 - **A finished period is stored once**, as a snapshot in `analytics_reports` ([data-model.md](data-model.md#analyticsreport)). Later changes to the data do not change it, so a past period stays as it was and periods can be compared. The page says when the report was built.
+
+Some sections are **live**: counted from the data as it is now for every period, the finished ones too, and never stored. They hold numbers that keep changing after the period is over. What became of the applications sent in a week is not known when the week ends: answers come weeks later. On a stored report such a section says "counted from the data as it is now".
 
 A snapshot shows the data as it was **when it was built**, not as it was on the last day of the period. Built right after the period ends, the two are the same. A report built later (the first run on an old database, or `--rebuild`) counts what the database says then: a vacancy you ignored in the meantime is still a vacancy that arrived in its period, but numbers that depend on the latest state can differ.
 
@@ -75,6 +77,45 @@ Under them, **New vacancies by day**: one bar per day of the period, with the sa
 
 Known limit: decisions are logged since the action log exists ([queue.md](queue.md#undo)); for earlier periods the count is 0 and the page shows it as it is.
 
+## Applications of the period
+
+What became of the applications you sent in the period ([#99](https://github.com/dremdem/job-radar/issues/99)). The section takes the confirmed applications dated inside the period and follows each one to today, so an answer that came after the period still counts for its application. This is why the section is live and its numbers for a past period grow as answers arrive.
+
+### What an answer is
+
+An answer is a dated sign from the company after you applied. There are three kinds:
+
+| Kind | Where it comes from |
+|---|---|
+| `rejection` | A rejection, from mail or added by hand |
+| `interview` | Mail labelled `interview` ([applications.md](applications.md#what-an-email-is)); a call, interview, test task or offer you added as an event |
+| `reply` | Mail labelled `recruiter_outreach`, or that event: the company wrote to you, with no interview step yet |
+
+Not an answer: the confirmation that the application was received, LinkedIn's "your application was viewed", mail labelled `other`, mail you sent, mail linked to the company only by its name in the subject (`probable`), hidden mail.
+
+Answers are stored per company, not per application. An answer belongs to **the company's latest confirmed application sent on or before it**: with two applications to one company, an answer between them belongs to the first, an answer after the second to the second. Anything dated before the application is not its answer.
+
+### The numbers
+
+| Number | Meaning |
+|---|---|
+| Sent | Confirmed applications dated in the period |
+| Answered | Applications with at least one answer of any kind |
+| Interview | Applications that reached an interview step |
+| Rejected | Applications with a rejection. An application can be in Interview and in Rejected at once |
+| No answer yet | Sent minus Answered; under it, how many of them wait for more than 10 days |
+| Median days to the first answer | Whole days from the application to its first answer, the middle value |
+
+The **funnel** at the top draws Sent, Answered and Interview as bars from one baseline, each with its share of the stage before. The tiles show the period before next to Sent, Rejected and the median.
+
+**Days to the first answer** is a histogram: same day, 1-3, 4-7, 8-14, 15-30, over 30 days.
+
+Applications from hh.ru have no known date: hh.ru sends nothing when you apply, so the application is dated by hh.ru's notice about it, which is usually the rejection itself ([applications.md](applications.md#sources)). They are counted in every number except the time to the first answer, and the table shows `?` for their days.
+
+Under the chart, **the applications themselves**: date, company (a link to its applications), role (a link to the vacancy when there is one), the first answer, the days it took and where it stands now: rejected, interview, replied, or waiting N days (highlighted after 10).
+
+The 10 days are the limit [#110](https://github.com/dremdem/job-radar/issues/110) will turn into a setting.
+
 ## Charts
 
 Charts are drawn on the server as inline SVG, by `web/charts.py` and the macros in `_charts.html`. No chart library and no script: the page works offline and without a build step, the geometry is plain Python covered by tests, and the SVG takes its colours from the same CSS as the rest of the UI.
@@ -97,6 +138,8 @@ Rules every chart follows:
 | `analytics/periods.py` | `Period`, the calendar arithmetic, the period setting |
 | `analytics/reports.py` | The registry of sections (`SECTIONS`), `build`, `build_due`, `load` |
 | `analytics/totals.py` | The Totals section |
+| `analytics/applications.py` | The Applications section (live) |
+| `history/answers.py` | What an answer is, and which application it belongs to |
 | `web/routes/analytics.py`, `web/charts.py` | The page and the chart geometry |
 
-A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it.
+A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports.
