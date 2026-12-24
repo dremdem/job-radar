@@ -24,6 +24,7 @@ import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.calibration as analytics_calibration
+import job_radar.analytics.cv as analytics_cv
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.learning as analytics_learning
@@ -102,6 +103,8 @@ SECTIONS: list[Section] = [
     ),
     # and what of it the profile lacks, ranked
     Section("learning", "What to learn", analytics_learning.build, live=True),
+    # and what of it the text of the CV does not say: read as the CV is now
+    Section("cv", "Your CV against the market", analytics_cv.build, live=True, self_contained=True),
 ]
 
 

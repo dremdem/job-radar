@@ -1001,3 +1001,80 @@ def test_calibration_section_shows_bands_and_a_reading(client, session):
     assert "fewer than two bands have 10 applications" in reading
     # nothing was analysed by Claude
     assert "0 with it" in section.split('data-measure="match"')[1].split("</h3>")[0]
+
+
+CV = "# Alex\n\nPython developer: FastAPI and Postgres.\n"
+
+
+def asked(session) -> list[models.Opportunity]:
+    """Three described vacancies of the current period."""
+    found = [
+        described(
+            session, "Backend Engineer", {"Python": "required", "Redis": "required", "Go": None}, n
+        )
+        for n in range(1, 4)
+    ]
+    session.commit()
+    return found
+
+
+def test_cv_section_says_when_there_is_no_cv(client, session):
+    asked(session)
+    section = client.get("/analytics").text.split('id="section-cv"')[1]
+    assert "Your CV against the market" in section
+    assert 'id="cv-none"' in section and "JOB_RADAR_CV_PATH" in section
+    assert 'id="cv-coverage"' not in section
+
+
+def test_cv_section_without_described_vacancies(client, session, cv_path):
+    cv_path.write_text(CV)
+    section = client.get("/analytics").text.split('id="section-cv"')[1]
+    assert 'id="cv-nothing"' in section and 'id="cv-none"' not in section
+
+
+def test_cv_section_shows_what_is_asked_and_not_in_the_cv(client, session, cv_path, profile_path):
+    cv_path.write_text(CV)
+    profile_path.write_text("known: [Python, Redis]\nblockers: [Java]\n")
+    found = asked(session)
+    for vacancy_ in found[:2]:
+        session.add(
+            models.ClaudeAnalysis(
+                opportunity_id=vacancy_.id,
+                state="done",
+                model="sonnet",
+                prompt_version="1",
+                result={"cv_keywords": ["event-driven", "Postgres"]},
+            )
+        )
+    session.commit()
+
+    section = client.get("/analytics").text.split('id="section-cv"')[1]
+    coverage = section.split('id="cv-coverage"')[1].split("</p>")[0]
+    # Python, Redis and Go were asked; the CV names Python
+    assert '<span data-cv="named">1</span> of the 3' in coverage
+    assert 'href="/profile#cv-check"' in coverage
+    easy = section.split('id="cv-easy"')[1].split("</table>")[0]
+    assert re.findall(r'<tr data-technology="([^"]+)"', easy) == ["Redis"]
+    assert '<span data-column="share">100.0%</span>' in easy
+    start = analytics_periods.current("week").start.isoformat()
+    assert f'href="/analytics/technologies?period={start}&amp;technology=Redis"' in easy
+    lacking = section.split('id="cv-lacking"')[1].split("</table>")[0]
+    assert re.findall(r'<tr data-technology="([^"]+)"', lacking) == ["Go"]
+    assert "not listed" in lacking
+    keywords = section.split('id="cv-keywords"')[1].split("</ul>")[0]
+    assert re.findall(r'data-keyword="([^"]+)"', keywords) == ["event-driven"]
+    # Postgres came twice and is in the CV
+    assert 'id="cv-keywords-in"' in section
+    # the CV names FastAPI and PostgreSQL, and nothing asked for them
+    rare = section.split('id="cv-rare"')[1].split("</p>")[0]
+    assert "FastAPI" in rare and "PostgreSQL" in rare and "Python" not in rare.split("<span")[0]
+
+
+def test_cv_section_follows_the_file(client, session, cv_path, profile_path):
+    cv_path.write_text(CV)
+    profile_path.write_text("known: [Python, Redis]\n")
+    asked(session)
+    assert 'id="cv-easy"' in client.get("/analytics").text
+    cv_path.write_text(CV + "\nRedis as a cache.\n")
+    section = client.get("/analytics").text.split('id="section-cv"')[1]
+    assert 'id="cv-easy"' not in section and 'id="cv-easy-none"' in section

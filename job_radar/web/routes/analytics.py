@@ -33,6 +33,7 @@ import sqlalchemy.orm as sa_orm
 import job_radar.analytics.advice as analytics_advice
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.calibration as analytics_calibration
+import job_radar.analytics.cv as analytics_cv
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.learning as analytics_learning
@@ -635,6 +636,12 @@ def analytics_page(
         "calibration": {
             "ripe_days": analytics_calibration.RIPE_DAYS,
             "min_band": analytics_calibration.MIN_BAND,
+        },
+        "cv": {
+            "href": f"/analytics/technologies?period={chosen.start.isoformat()}",
+            "min": analytics_cv.MIN,
+            "keyword_min": analytics_cv.KEYWORD_MIN,
+            "rare_share": f"{analytics_cv.RARE_SHARE:g}",
         },
         "applications": applications_context(
             report.data["applications"], previous.data["applications"]

@@ -1,14 +1,15 @@
 """The user's CV, read by code: the Markdown file of ``JOB_RADAR_CV_PATH``.
 
 ``load`` reads the file into a ``Cv``: its text, when it was changed and its ``digest``,
-the version that tells two texts apart. ``check`` runs the rules of the Profile page over
-a text and returns a ``Finding`` for each: the length (``words``), the sections
-(``headings``), and in the experience (``experience``) the dates (``ranges``), the
-numbers in the bullets (``bullets``, ``has_number``) and the words the bullets start
-with. ``against_profile`` compares the text with the lists of the profile: what is called
-known and never named (``names`` looks for a name as the skills dictionary does), and
-what the CV names that the stack check would still count as a gap. No model is asked and
-nothing is stored: the file is read where it lies. See docs/cv.md.
+the version that tells two texts apart; ``current`` is the CV of the settings. ``check``
+runs the rules of the Profile page over a text and returns a ``Finding`` for each: the
+length (``words``), the sections (``headings``), and in the experience (``experience``)
+the dates (``ranges``), the numbers in the bullets (``bullets``, ``has_number``) and the
+words the bullets start with. ``against_profile`` compares the text with the lists of
+the profile: what is called known and never named (``names`` looks for a name as the
+skills dictionary does), and what the CV names that the stack check would still count
+as a gap. No model is asked and nothing is stored: the file is read where it lies. See
+docs/cv.md.
 
 Usage:
     import job_radar.profile.cv as profile_cv
@@ -17,10 +18,12 @@ Usage:
 import collections
 import dataclasses
 import datetime as dt
+import functools
 import hashlib
 import pathlib
 import re
 
+import job_radar.config as config
 import job_radar.profile.skills as profile_skills
 import job_radar.profile.stack as profile_stack
 
@@ -169,6 +172,29 @@ def load(path: pathlib.Path | None) -> Cv | None:
     data = path.read_bytes()
     modified = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.UTC)
     return Cv(path, data.decode("utf-8", errors="replace"), digest(data), modified)
+
+
+@functools.lru_cache(maxsize=1)
+def _path() -> pathlib.Path | None:
+    return config.Settings().cv_path
+
+
+_cache: dict[pathlib.Path, tuple[float, Cv | None]] = {}
+
+
+def current() -> Cv | None:
+    """The CV of the settings, read again only when the file changed; ``None`` without
+    one. For code that has no request to take the settings from: an analytics section,
+    a sync step."""
+    path = _path()
+    if path is None:
+        return None
+    path = path.expanduser()
+    mtime = path.stat().st_mtime if path.is_file() else -1.0
+    cached = _cache.get(path)
+    if cached is None or cached[0] != mtime:
+        _cache[path] = (mtime, load(path))
+    return _cache[path][1]
 
 
 def words(text: str) -> int:
