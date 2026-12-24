@@ -6,7 +6,7 @@ This page is the base the analytics sections stand on ([#96](https://github.com/
 
 The sections follow the search as a funnel ([#99](https://github.com/dremdem/job-radar/issues/99)), seen in two ways:
 
-- **by the date of the event**: what happened in the period, whatever it happened to. This is **Totals**;
+- **by the date of the event**: what happened in the period, whatever it happened to. These are **Totals** and, over many periods, **Dynamics**;
 - **by cohort**: what became of the things that started in the period, followed to today. These are **Vacancies of the period**, **Sources**, **Ignore reasons** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
 
 ## Period
@@ -41,9 +41,9 @@ There is no scheduler. Job Radar checks for missing reports at two moments:
 - when the server starts;
 - at the end of every sync, as the **Analytics** step.
 
-The check stores every finished period that has no report yet, from the period of your first vacancy on, at most the 12 latest. So the first start on a database with history gives up to 12 past periods at once, and after that one new report appears when a period ends. Nothing is stored for the time before the first vacancy, and nothing on an empty database.
+The check stores every finished period that has no report yet, from the period of your first vacancy on, at most the 23 latest: the 12 the period picker lists and the 11 before the oldest of them, which its [Dynamics](#dynamics) draws. So the first start on a database with history gives up to 23 past periods at once, and after that one new report appears when a period ends. Nothing is stored for the time before the first vacancy, and nothing on an empty database.
 
-A section added by a later version is built for the stored periods by the same check: a report is stored per section. A section that counts something new in a later version is counted again for the same periods, from the data as it is then; a report too old for the check (beyond the 12 latest) is counted live when you open it, so the page never shows half of a section.
+A section added by a later version is built for the stored periods by the same check: a report is stored per section. A section that counts something new in a later version is counted again for the same periods, from the data as it is then; a report too old for the check (beyond the 23 latest) is counted live when you open it, so the page never shows half of a section.
 
 A failure in this check never stops the server or the other sync steps; the sync shows it on the Analytics line.
 
@@ -83,9 +83,26 @@ What happened in the period, each number dated by its own event.
 
 An application sent in November and answered this week is a first answer of this week here, and an answered application of its November week in [Applications of the period](#applications-of-the-period).
 
-Under them, **New vacancies by day**: one bar per day of the period, with the same numbers in a table under **Table**.
+The report also keeps every number for each day of the period. The page draws them in [Dynamics](#dynamics).
 
 Known limit: decisions are logged since the action log exists ([queue.md](queue.md#undo)). Decisions and Marked interested are 0 before its first day, and a period that starts before that day says so under the numbers. The two cohort sections do not have this limit: they read where a vacancy or an application stands now.
+
+## Dynamics
+
+The search over time: is the market getting busier, do you keep up with it, do the answers follow the applications. Five numbers of [Totals](#totals) are followed: New vacancies, Decisions, Applications, First answers, Rejections. Each has two small charts.
+
+- **By period**: one bar per period, the chosen one last and up to 11 before it, not earlier than the period of your first vacancy. The chosen period is in full colour, the others are quieter, and a click on one of them opens its report. For the current period the last bar is the period so far.
+- **By day**: one bar per day of the chosen period.
+
+**Table** under the charts has the same numbers.
+
+The section counts nothing itself. A finished period shows the numbers of its stored report, so a bar here is always the number you see when you open that period; a period without a stored report (the current one, or a report stored by an older version) is counted as Totals counts it now.
+
+A number that was not recorded is not a zero. Decisions exist since the action log does ([queue.md](queue.md#undo)): a period that ended before the log's first day has a **?** instead of a bar, and "not recorded" in the table.
+
+Each chart has its own scale: the numbers differ by orders of magnitude (hundreds of vacancies, a handful of answers), and on one axis the small ones would be flat. So compare the shape of two charts, not the height of their bars.
+
+With one period of data there is one bar per chart; with nothing in these periods the section says so and draws no chart.
 
 ## Vacancies of the period
 
@@ -248,7 +265,9 @@ Rules every chart follows:
 
 - one axis, bars from one baseline, at most 24 px wide, rounded at the data end;
 - one accent colour for a single series; text is never in the series colour;
-- every mark has a native tooltip (`<title>`) with its label and value, and every chart has the same numbers in a table under it;
+- every mark has a native tooltip (`<title>`) with its label and value, and every chart has the same numbers in a table under it (the small charts of Dynamics share one table);
+- a value nobody recorded is drawn as a **?**, never as an empty slot that reads as zero;
+- when one mark is the subject (the chosen period among its neighbours), the others are drawn quieter in the same colour; a mark that leads somewhere is a link;
 - values are printed on the bars when there are 14 or fewer, otherwise only on the highest.
 
 ## Demo data
@@ -261,7 +280,8 @@ Rules every chart follows:
 |---|---|
 | `analytics/periods.py` | `Period`, the calendar arithmetic, the period setting |
 | `analytics/reports.py` | The registry of sections (`SECTIONS`), `build`, `build_due`, `load` |
-| `analytics/totals.py` | The Totals section |
+| `analytics/totals.py` | The Totals section: when each thing happened, the counts per period and per day |
+| `analytics/dynamics.py` | The Dynamics section: the numbers of Totals over the last periods, from the stored reports |
 | `analytics/vacancies.py` | The Vacancies section (live) and the list behind each of its numbers |
 | `analytics/sources.py` | The Sources section (live): the first-seen rule, the rows per source and per Telegram channel |
 | `analytics/ignore_reasons.py` | The Ignore reasons section (live) |
@@ -271,4 +291,4 @@ Rules every chart follows:
 | `history/answers.py` | What an answer is, and which application it belongs to |
 | `web/routes/analytics.py`, `web/charts.py` | The page and the chart geometry |
 
-A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports. Raise its `version` when a stored section counts something new.
+A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports; `composed=True` says a live section only reads the stored reports of the others, so the page does not mark it as counted now. Raise its `version` when a stored section counts something new.

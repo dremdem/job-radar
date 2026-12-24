@@ -66,3 +66,21 @@ def test_a_short_bar_is_rounded_no_more_than_its_height():
     assert 0 < chart.baseline - short.y < web_charts.RADIUS
     # the curve ends at the baseline, not below it
     assert f"V{chart.baseline} Q" in short.path
+
+
+def test_an_unknown_point_has_no_bar_and_does_not_set_the_scale():
+    known = web_charts.Point("a", "a", 4)
+    unknown = web_charts.Point("b", "b", 0, known=False)
+    chart = web_charts.bar_chart([unknown, known])
+    assert chart.bars[0].path == "" and not chart.bars[0].show_value
+    assert chart.bars[1].y == web_charts.TOP
+    assert chart.total == 4
+    # nothing known at all: no bar, no scale to divide by
+    assert web_charts.bar_chart([unknown]).bars[0].path == ""
+
+
+def test_a_chart_can_be_smaller_than_the_default():
+    chart = web_charts.bar_chart(points(1, 2, 3), 360, 130)
+    assert (chart.width, chart.height) == (360, 130)
+    assert chart.baseline == 130 - web_charts.BOTTOM
+    assert chart.bars[-1].slot_x + chart.bars[-1].slot_width <= 360.5

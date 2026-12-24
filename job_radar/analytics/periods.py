@@ -2,10 +2,11 @@
 
 A ``Period`` is a run of whole days: a week from Monday, two weeks from every second
 Monday, or a calendar month. ``containing`` finds the period of a day, ``previous`` and
-``current`` move along the calendar, and ``Period.bounds`` gives the two UTC instants the
-queries compare stored times with. Days are days of the machine's local zone, like the
-times the UI shows; tests pass ``tz``. ``load_length`` and ``save_length`` keep the
-length chosen on the Settings page in ``AppSetting``. See docs/analytics.md#period.
+``current`` move along the calendar, ``length_of`` names the length of a period, and
+``Period.bounds`` gives the two UTC instants the queries compare stored times with. Days
+are days of the machine's local zone, like the times the UI shows; tests pass ``tz``.
+``load_length`` and ``save_length`` keep the length chosen on the Settings page in
+``AppSetting``. See docs/analytics.md#period.
 
 Usage:
     import job_radar.analytics.periods as analytics_periods
@@ -106,6 +107,11 @@ def current(length: str, now: dt.datetime | None = None, tz: dt.tzinfo | None = 
 def matches(length: str, period: Period) -> bool:
     """Whether ``period`` is a period of this length (stored reports keep every length)."""
     return containing(length, period.start) == period
+
+
+def length_of(period: Period) -> str | None:
+    """The length this period is a period of, ``None`` for any other run of days."""
+    return next((length for length in LENGTHS if matches(length, period)), None)
 
 
 def load_length(session: sa_orm.Session) -> str:

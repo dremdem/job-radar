@@ -8,8 +8,9 @@ The picker lists the current period and the stored ones of the length chosen in 
 of the Vacancies section.
 
 The numbers come from ``analytics.reports``; this module only prepares what the templates
-draw, one ``<section>_context`` per section that needs more than its numbers: ``funnel``
-rows, sorted source rows, the bars of the ignore reasons, the chart of the applications.
+draw, one ``<section>_context`` per section that needs more than its numbers: the small
+charts of the dynamics, ``funnel`` rows, sorted source rows, the bars of the ignore
+reasons, the chart of the applications.
 See docs/analytics.md.
 
 Usage:
@@ -27,6 +28,7 @@ import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.applications as analytics_applications
+import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
@@ -43,6 +45,17 @@ router = fastapi.APIRouter()
 # How many stored periods the picker lists.
 PICKER = 12
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+# The charts of the Dynamics section stand three in a row: their size, up to how many
+# days or periods each gets its full name on the axis, and what each number counts.
+SMALL_CHART = (360, 130)
+NARROW_NAMES = 7
+DYNAMICS_UNITS = {
+    "new": "vacancies",
+    "decisions": "decisions",
+    "applications": "applications",
+    "answers": "first answers",
+    "rejections": "rejections",
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -53,17 +66,89 @@ class PickerItem:
     current: bool
 
 
-def day_points(by_day: list[list[t.Any]]) -> list[web_charts.Point]:
-    """Points for a chart by day. Every day is named on the axis up to two weeks; in a
-    longer period only Mondays and the 1st are, so the labels do not run together."""
+def day_points(by_day: list[list[t.Any]], narrow: bool = False) -> list[web_charts.Point]:
+    """Points for a chart by day. Every day is named on the axis up to two weeks (in a
+    ``narrow`` chart up to one week, and a second week gets its day numbers); in a longer
+    period only Mondays and the 1st are, so the labels do not run together."""
+    names = NARROW_NAMES if narrow else web_charts.LABEL_ALL
     points = []
     for iso, value in by_day:
         day = dt.date.fromisoformat(iso)
         name = f"{_WEEKDAYS[day.weekday()]} {day.day}"
-        named = len(by_day) <= web_charts.LABEL_ALL or day.weekday() == 0 or day.day == 1
-        axis = name if len(by_day) <= web_charts.LABEL_ALL else str(day.day)
-        points.append(web_charts.Point(axis if named else "", f"{name}.{day.month:02d}", value))
+        if len(by_day) <= names:
+            axis = name
+        elif len(by_day) <= web_charts.LABEL_ALL or day.weekday() == 0 or day.day == 1:
+            axis = str(day.day)
+        else:
+            axis = ""
+        points.append(web_charts.Point(axis, f"{name}.{day.month:02d}", value))
     return points
+
+
+def period_points(
+    rows: list[dict[str, t.Any]], key: str, months: bool = False
+) -> list[web_charts.Point]:
+    """Points for a chart by period, the chosen period last: it is the one drawn in full
+    colour, every other one is a link to its report. A number that was not recorded is
+    unknown, not zero. A period is named on the axis by its first day, or by its month
+    when the periods are ``months``; with more than ``NARROW_NAMES`` periods every second
+    one is named, counted from the last."""
+    points = []
+    for n, row in enumerate(rows):
+        last = n == len(rows) - 1
+        start = dt.date.fromisoformat(row["start"])
+        axis = start.strftime("%b") if months else f"{start.day}.{start.month:02d}"
+        named = len(rows) <= NARROW_NAMES or (len(rows) - 1 - n) % 2 == 0
+        points.append(
+            web_charts.Point(
+                axis if named else "",
+                row["label"] if row["finished"] else f"{row['label']}, so far",
+                row[key] or 0,
+                href="" if last else f"/analytics?period={row['start']}#section-dynamics",
+                known=row[key] is not None,
+                muted=not last,
+            )
+        )
+    return points
+
+
+@dataclasses.dataclass(frozen=True)
+class Series:
+    """One number of the Dynamics section: its two charts, by period and by day."""
+
+    key: str
+    label: str
+    unit: str
+    periods: web_charts.BarChart
+    days: web_charts.BarChart
+
+
+def dynamics_context(data: dict[str, t.Any], length: str) -> dict[str, t.Any]:
+    """What the Dynamics section draws: two small charts per number, the tables with the
+    same numbers, and whether there is anything to draw at all."""
+    series = [
+        Series(
+            key,
+            analytics_totals.NUMBERS[key],
+            DYNAMICS_UNITS[key],
+            web_charts.bar_chart(
+                period_points(data["periods"], key, length == "month"), *SMALL_CHART
+            ),
+            web_charts.bar_chart(day_points(data["by_day"][key], narrow=True), *SMALL_CHART),
+        )
+        for key in analytics_dynamics.SERIES
+    ]
+    return {
+        "series": series,
+        "periods": data["periods"],
+        "days": [
+            (point.name, [one.days.points[n].value for one in series])
+            for n, point in enumerate(series[0].days.points)
+        ],
+        "length": analytics_periods.LENGTHS[length].lower(),
+        "empty": not any(row[key] for row in data["periods"] for key in analytics_dynamics.SERIES),
+        "unknown": any(row["decisions"] is None for row in data["periods"]),
+    }
 
 
 @dataclasses.dataclass(frozen=True)
@@ -289,7 +374,7 @@ def analytics_page(
         "sections": analytics_reports.SECTIONS,
         "empty": session.scalar(sa.select(models.Opportunity.id).limit(1)) is None,
         "totals_numbers": analytics_totals.NUMBERS,
-        "new_by_day": web_charts.bar_chart(day_points(report.data["totals"]["new_by_day"])),
+        "dynamics": dynamics_context(report.data["dynamics"], length),
         "log_start": analytics_totals.log_start(session),
         "vacancies": vacancies_context(
             chosen, report.data["vacancies"], previous.data["vacancies"]

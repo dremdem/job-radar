@@ -438,6 +438,14 @@ class AnalyticsReport(Base):
     data: sa_orm.Mapped[dict[str, t.Any]] = sa_orm.mapped_column(sa.JSON)
     built_at: sa_orm.Mapped[dt.datetime] = sa_orm.mapped_column(default=utcnow)
 
+    # Where ``data`` keeps the version of the section that stored the row.
+    VERSION_KEY: t.ClassVar[str] = "_version"
+
+    @property
+    def version(self) -> int:
+        """The version of the section that stored the row; a row without one is 1."""
+        return self.data.get(self.VERSION_KEY, 1)
+
 
 class AppSetting(Base):
     """Settings edited on the Settings page, as JSON values. See docs/settings.md."""

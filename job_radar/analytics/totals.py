@@ -1,12 +1,13 @@
 """The Totals section of the analytics report: what happened in a period, by date.
 
-``build`` counts the vacancies that arrived (``opportunities.created_at``), the decisions
-made in the queue and not undone and the ones that marked a vacancy interested
-(``user_actions``), the applications sent (``history.sent``), the ones that got their first
-answer and their first interview step in the period (``history.answers``), the
-rejections, and how many vacancies arrived on each day. The result is plain JSON, stored
-by ``analytics.reports`` for a finished period; ``VERSION`` is raised when the numbers
-change. ``log_start`` is the day the decisions are logged from. See
+``moments`` finds when each thing happened: the vacancies that arrived
+(``opportunities.created_at``), the decisions made in the queue and not undone and the
+ones that marked a vacancy interested (``user_actions``), the applications sent
+(``history.sent``), the ones that got their first answer and their first interview step
+in the period (``history.answers``), the rejections. ``build`` counts them, for the whole
+period and for each of its days. The result is plain JSON, stored by
+``analytics.reports`` under ``KEY`` for a finished period; ``VERSION`` is raised when the
+numbers change. ``log_start`` is the day the decisions are logged from. See
 docs/analytics.md#totals.
 
 Usage:
@@ -35,21 +36,12 @@ NUMBERS = {
     "interviews": "First interview steps",
     "rejections": "Rejections",
 }
+# The section's key: the ``kind`` of its stored rows.
+KEY = "totals"
 # Raised when the numbers change, so stored reports are counted again
 # (docs/analytics.md#when-a-report-is-built). 2: interested, answers, interviews.
-# 3: an application is also a vacancy marked applied (#117).
-VERSION = 3
-
-
-def _count(session: sa_orm.Session, column: t.Any, bounds: tuple, *where: t.Any) -> int:
-    start, end = bounds
-    query = sa.select(sa.func.count()).where(column >= start, column < end, *where)
-    return session.scalar(query) or 0
-
-
-def _first_in(bounds: tuple, answers: cabc.Iterable[history_answers.Answer | None]) -> int:
-    start, end = bounds
-    return sum(answer is not None and start <= answer.at < end for answer in answers)
+# 3: an application is also a vacancy marked applied (#117). 4: every number by day.
+VERSION = 4
 
 
 def log_start(session: sa_orm.Session, tz: dt.tzinfo | None = None) -> dt.date | None:
@@ -59,36 +51,47 @@ def log_start(session: sa_orm.Session, tz: dt.tzinfo | None = None) -> dt.date |
     return analytics_periods.local_day(first, tz) if first else None
 
 
+def moments(
+    session: sa_orm.Session, period: analytics_periods.Period, tz: dt.tzinfo | None = None
+) -> dict[str, list[dt.datetime]]:
+    """When each thing of ``NUMBERS`` happened inside the period, by its key."""
+    start, end = period.bounds(tz)
+
+    def times(column: t.Any) -> list[dt.datetime]:
+        return list(session.scalars(sa.select(column).where(column >= start, column < end)))
+
+    def inside(answers: cabc.Iterable[history_answers.Answer | None]) -> list[dt.datetime]:
+        return [answer.at for answer in answers if answer is not None and start <= answer.at < end]
+
+    actions = session.execute(
+        sa.select(models.UserAction.created_at, models.UserAction.to_state).where(
+            models.UserAction.created_at >= start,
+            models.UserAction.created_at < end,
+            models.UserAction.undone_at.is_(None),
+        )
+    ).all()
+    # An answer is dated by itself, so every application sent before the period ended
+    # can get its first one here.
+    outcomes = history_answers.outcomes(session, until=end)
+    return {
+        "new": times(models.Opportunity.created_at),
+        "decisions": [at for at, _ in actions],
+        "interested": [at for at, state in actions if state == models.OpportunityState.INTERESTED],
+        "applications": [outcome.applied_at for outcome in outcomes if outcome.applied_at >= start],
+        "answers": inside(outcome.first for outcome in outcomes),
+        "interviews": inside(outcome.first_of(history_answers.INTERVIEW) for outcome in outcomes),
+        "rejections": times(models.Rejection.rejected_at),
+    }
+
+
 def build(
     session: sa_orm.Session, period: analytics_periods.Period, tz: dt.tzinfo | None = None
 ) -> dict[str, t.Any]:
-    """The counts and the new vacancies per day, as JSON-ready data."""
-    bounds = period.bounds(tz)
-    created = session.scalars(
-        sa.select(models.Opportunity.created_at).where(
-            models.Opportunity.created_at >= bounds[0], models.Opportunity.created_at < bounds[1]
-        )
-    ).all()
-    per_day = collections.Counter(analytics_periods.local_day(at, tz) for at in created)
-    kept = models.UserAction.undone_at.is_(None)
-    # An answer is dated by itself, so every application sent before the period ended
-    # can get its first one here.
-    outcomes = history_answers.outcomes(session, until=bounds[1])
-    return {
-        "new": len(created),
-        "decisions": _count(session, models.UserAction.created_at, bounds, kept),
-        "interested": _count(
-            session,
-            models.UserAction.created_at,
-            bounds,
-            kept,
-            models.UserAction.to_state == models.OpportunityState.INTERESTED,
-        ),
-        "applications": sum(outcome.applied_at >= bounds[0] for outcome in outcomes),
-        "answers": _first_in(bounds, (outcome.first for outcome in outcomes)),
-        "interviews": _first_in(
-            bounds, (outcome.first_of(history_answers.INTERVIEW) for outcome in outcomes)
-        ),
-        "rejections": _count(session, models.Rejection.rejected_at, bounds),
-        "new_by_day": [[day.isoformat(), per_day.get(day, 0)] for day in period.days],
-    }
+    """Every number of ``NUMBERS`` for the period, and under ``by_day`` the same numbers
+    as [day, count] for each of its days, as JSON-ready data."""
+    found = moments(session, period, tz)
+    by_day = {}
+    for key, times in found.items():
+        per_day = collections.Counter(analytics_periods.local_day(at, tz) for at in times)
+        by_day[key] = [[day.isoformat(), per_day.get(day, 0)] for day in period.days]
+    return {key: len(found[key]) for key in NUMBERS} | {"by_day": by_day}

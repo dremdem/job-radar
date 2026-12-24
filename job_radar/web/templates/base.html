@@ -104,6 +104,15 @@
     .chart-value { fill: #E6E8EC; font-family: "IBM Plex Mono", monospace; font-size: 11px; }
     .chart-label { fill: var(--muted); font-size: 11px; }
     .chart-table { margin-top: 6px; font-size: 13px; max-width: 320px; }
+    .chart-table.dynamics-table { max-width: none; }
+    .chart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 28px; }
+    @media (max-width: 900px) { .chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .chart-grid { grid-template-columns: minmax(0, 1fr); } }
+    .chart-grid .chart { margin: 0; }
+    .chart-cap { font-size: 13px; color: #E6E8EC; }
+    .chart-muted .chart-bar { fill-opacity: .55; }
+    .chart-unknown { font-size: 12px; }
+    .chart a { cursor: pointer; }
     .chart-table summary { color: var(--muted); cursor: pointer; }
     .panel-card h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
     .claude-blocks { display: flex; flex-direction: column; gap: 16px; }

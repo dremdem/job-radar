@@ -1,6 +1,6 @@
 """Tests for job_radar.analytics.totals: what counts as a new vacancy, a decision, an
 application, a first answer, a first interview step and a rejection of a period, and the
-count per day (docs/analytics.md#totals).
+same numbers per day (docs/analytics.md#totals).
 """
 
 import datetime as dt
@@ -37,7 +37,9 @@ def test_an_empty_period_is_all_zeros(session):
         "interviews": 0,
         "rejections": 0,
     }
-    assert data["new_by_day"] == [[f"2026-12-{n}", 0] for n in range(14, 21)]
+    assert set(data["by_day"]) == set(analytics_totals.NUMBERS)
+    for days in data["by_day"].values():
+        assert days == [[f"2026-12-{n}", 0] for n in range(14, 21)]
 
 
 def test_new_vacancies_count_by_created_at_inside_the_period(session):
@@ -49,7 +51,7 @@ def test_new_vacancies_count_by_created_at_inside_the_period(session):
     vacancy(session, "2026-12-21T00:00:00")
     data = analytics_totals.build(session, WEEK, dt.UTC)
     assert data["new"] == 4
-    assert dict(data["new_by_day"]) == {
+    assert dict(data["by_day"]["new"]) == {
         "2026-12-14": 1,
         "2026-12-15": 0,
         "2026-12-16": 2,
@@ -67,7 +69,7 @@ def test_days_follow_the_local_zone(session):
     assert analytics_totals.build(session, WEEK, dt.UTC)["new"] == 0
     data = analytics_totals.build(session, WEEK, bangkok)
     assert data["new"] == 1
-    assert data["new_by_day"][0] == ["2026-12-14", 1]
+    assert data["by_day"]["new"][0] == ["2026-12-14", 1]
 
 
 def test_auto_ignored_vacancies_are_new_vacancies_too(session):
@@ -237,3 +239,46 @@ def test_applications_count_the_vacancies_marked_applied_too(session):
     )
     session.commit()
     assert analytics_totals.build(session, WEEK, dt.UTC)["applications"] == 3
+
+
+def test_every_number_is_counted_by_day_and_the_days_add_up(session):
+    opportunity = vacancy(session, "2026-12-14T10:00:00")
+    for to, created in (
+        (models.OpportunityState.INTERESTED, "2026-12-15T10:00:00"),
+        (models.OpportunityState.IGNORE, "2026-12-15T11:00:00"),
+        (models.OpportunityState.IGNORE, "2026-12-18T11:00:00"),
+    ):
+        session.add(
+            models.UserAction(
+                opportunity_id=opportunity.id,
+                from_state=models.OpportunityState.NEW,
+                to_state=to,
+                created_at=at(created),
+            )
+        )
+    application(session, "Initech", "2026-12-15T10:00:00")
+    application(session, "Hooli", "2026-12-16T10:00:00")
+    event(session, "Initech", "recruiter_outreach", "2026-12-16T09:00:00")
+    event(session, "Initech", "interview", "2026-12-19T09:00:00")
+    session.add(
+        models.Rejection(
+            company=dedup.get_or_create_company(session, "Hooli"),
+            source=models.RejectionSource.MANUAL,
+            rejected_at=at("2026-12-20T10:00:00"),
+        )
+    )
+    session.commit()
+    data = analytics_totals.build(session, WEEK, dt.UTC)
+
+    def days(key: str) -> dict[str, int]:
+        return {day[-2:]: count for day, count in data["by_day"][key] if count}
+
+    assert days("new") == {"14": 1}
+    assert days("decisions") == {"15": 2, "18": 1}
+    assert days("interested") == {"15": 1}
+    assert days("applications") == {"15": 1, "16": 1}
+    assert days("answers") == {"16": 1, "20": 1}
+    assert days("interviews") == {"19": 1}
+    assert days("rejections") == {"20": 1}
+    for key in analytics_totals.NUMBERS:
+        assert sum(count for _, count in data["by_day"][key]) == data[key]
