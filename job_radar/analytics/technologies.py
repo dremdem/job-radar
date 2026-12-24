@@ -46,7 +46,7 @@ PAIR_MIN = 3
 # it is left out of the pairs.
 EVERYWHERE = 50.0
 # The level of a technology the profile does not list.
-UNKNOWN = "unknown"
+UNKNOWN = profile_stack.UNKNOWN
 
 # What one vacancy asks for: skill -> requirement (``None``: named, no more is known).
 Asked = dict[str, str | None]
@@ -127,22 +127,9 @@ def vacancies(session: sa_orm.Session, start: dt.datetime, end: dt.datetime) -> 
 
 
 def levels(profile: profile_stack.Profile | None) -> dict[str, str]:
-    """Dictionary name -> known / learnable / blocker, for what the profile lists under
-    any name the dictionary has for it."""
-    if profile is None:
-        return {}
-    found: dict[str, str] = {}
-    # the last one wins, as in ``Profile.level``: known over blocker over learnable
-    for level, names in (
-        ("learnable", profile.learnable),
-        ("blocker", profile.blockers),
-        ("known", profile.known),
-    ):
-        for name in names:
-            skill = profile_skills.by_name(name)
-            if skill is not None:
-                found[skill.name] = level
-    return found
+    """Dictionary name -> known / learnable / blocker for what a profile lists; empty
+    without a profile."""
+    return profile_stack.levels(profile) if profile is not None else {}
 
 
 def _ranks(counter: collections.Counter[str]) -> dict[str, int]:

@@ -28,4 +28,37 @@
   </div>
   <p class="mt-3"><button type="submit" class="btn btn-primary">Save</button></p>
 </form>
+<section id="cv-check" class="panel-card cv-check mt-4">
+  <span class="card-label">Your CV</span>
+  {% if not cv.configured %}
+  <p class="small muted mb-0" id="cv-missing">Not set: add <code>JOB_RADAR_CV_PATH</code> with the path of a Markdown file to <code>.env</code>. Details: docs/cv.md.</p>
+  {% elif not cv.found %}
+  <p class="small muted mb-0" id="cv-missing">No file at <code>{{ cv.path }}</code> (<code>JOB_RADAR_CV_PATH</code>).</p>
+  {% else %}
+  <p class="small muted"><code>{{ cv.path }}</code> · {{ cv.words }} words · changed {{ cv.modified | local("%d.%m.%Y %H:%M") }} · version <code>{{ cv.digest }}</code>. The file is read where it lies; no model is asked. What each rule looks at: docs/cv.md.</p>
+  <ul class="cv-rules" id="cv-rules">
+    {% for finding in cv.findings %}
+    <li data-rule="{{ finding.key }}" data-ok="{{ "yes" if finding.ok else "no" }}">
+      <span class="cv-mark" title="{{ "Fine" if finding.ok else "Worth a look" }}">{{ "✓" if finding.ok else "!" }}</span>
+      <span><b>{{ finding.title }}.</b> {{ finding.text }}{% if not finding.ok %}{% endif %}
+      {% if finding.examples %}
+      <span class="cv-examples">{% for example in finding.examples %}<span>{{ example }}</span>{% endfor %}</span>
+      {% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if not cv.profile %}
+  <p class="small muted mb-0" id="cv-no-profile">Save the profile above to compare the CV with it.</p>
+  {% elif not cv.missing and not cv.unlisted %}
+  <p class="small muted mb-0" id="cv-agrees">The CV and the profile agree: everything known is named in the CV, and the CV names no technology the stack check would count as a gap.</p>
+  {% else %}
+  {% if cv.missing %}
+  <p class="small" id="cv-known-missing"><b>Known, but not in the CV</b> <span class="muted">(the skill is there, the word is not)</span>: {{ cv.missing | join(", ") }}</p>
+  {% endif %}
+  {% if cv.unlisted %}
+  <p class="small mb-0" id="cv-unlisted"><b>In the CV, but not known in the profile</b> <span class="muted">(a vacancy that requires one loses points for it)</span>: {% for name, level in cv.unlisted %}{{ name }} <span class="muted">({{ "not listed" if level == "unknown" else level }})</span>{{ ", " if not loop.last }}{% endfor %}</p>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+</section>
 {% endblock %}

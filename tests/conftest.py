@@ -32,6 +32,13 @@ def profile_path(tmp_path, monkeypatch) -> pathlib.Path:
     return path
 
 
+@pytest.fixture
+def cv_path(tmp_path) -> pathlib.Path:
+    """Where the web client's CV is read from: a file that is not there until a test
+    writes it, never the developer's own CV."""
+    return tmp_path / "cv.md"
+
+
 @pytest.fixture(autouse=True)
 def no_claude_cli(monkeypatch) -> None:
     """A sync in a test never starts the real Claude Code, even where it is installed:
@@ -80,11 +87,12 @@ def client(
     engine: sa.Engine, database_url: str, tmp_path
 ) -> cabc.Iterator[fastapi_testclient.TestClient]:
     # Diagnostics go to a temp folder, never to the developer's data/.
-    # ... and the profile too: tests must never touch the user's data/profile.yaml.
+    # ... and the profile and the CV too: tests must never read the user's own files.
     settings = config.Settings(
         database_url=database_url,
         capture_debug_dir=tmp_path / "debug",
         profile=tmp_path / "profile.yaml",
+        cv_path=tmp_path / "cv.md",
     )
     app = web_app.create_app(settings, start_worker=False)
     with fastapi_testclient.TestClient(app) as client:
