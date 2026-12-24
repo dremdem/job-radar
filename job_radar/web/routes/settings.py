@@ -135,6 +135,7 @@ def profile_page(
         "profile": dataclasses.asdict(profile),
         "lists": profile_stack.LISTS,
         "path": settings.profile,
+        "cv": web_context.cv_context(settings),
     }
     context["message"] = None
     return web_templating.templates.TemplateResponse(request, "profile.html", context)
@@ -174,6 +175,7 @@ def save_profile_page(
         "profile": dataclasses.asdict(profile),
         "lists": profile_stack.LISTS,
         "path": settings.profile,
+        "cv": web_context.cv_context(settings),
     }
     context["message"] = message
     return web_templating.templates.TemplateResponse(request, "profile.html", context)

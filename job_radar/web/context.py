@@ -20,6 +20,7 @@ import job_radar.config as config
 import job_radar.history.contacts as history_contacts
 import job_radar.history.rejections as history_rejections
 import job_radar.models as models
+import job_radar.profile.cv as profile_cv
 import job_radar.profile.stack as profile_stack
 import job_radar.review.auto_ignore as review_auto_ignore
 import job_radar.review.notes as review_notes
@@ -265,6 +266,30 @@ def settings_context(session: sa_orm.Session, settings: config.Settings) -> dict
         "analytics_length": analytics_periods.load_length(session),
         "analytics_lengths": analytics_periods.LENGTHS,
         "message": None,
+    }
+
+
+def cv_context(settings: config.Settings) -> dict:
+    """The block "Your CV" of the Profile page: the file, what the rules of the check say
+    and the comparison with the profile (docs/cv.md)."""
+    if settings.cv_path is None:
+        return {"configured": False}
+    cv = profile_cv.load(settings.cv_path)
+    if cv is None:
+        return {"configured": True, "found": False, "path": settings.cv_path.expanduser()}
+    profile = profile_stack.load_profile(settings.profile)
+    compared = profile_cv.against_profile(cv.text, profile) if profile else None
+    return {
+        "configured": True,
+        "found": True,
+        "path": cv.path,
+        "digest": cv.digest,
+        "modified": cv.modified,
+        "words": profile_cv.words(cv.text),
+        "findings": profile_cv.check(cv.text),
+        "profile": profile is not None,
+        "missing": compared.missing if compared else [],
+        "unlisted": compared.unlisted if compared else [],
     }
 
 

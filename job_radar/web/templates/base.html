@@ -281,6 +281,12 @@
     .jr-dialog::backdrop { background: rgba(0, 0, 0, .55); }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 8px; }
     .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+    .cv-rules { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+    .cv-rules li { display: flex; gap: 10px; align-items: baseline; }
+    .cv-mark { flex: none; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; color: #7FD3A2; background: #14261C; }
+    .cv-rules li[data-ok="no"] .cv-mark { color: #E6C46A; background: #2A2413; }
+    .cv-examples { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; color: var(--muted); font-size: 13px; }
+    .cv-examples span::before { content: "\2013\00a0"; }
     .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .profile-grid .profile-known { grid-row: span 2; }
     .profile-grid .profile-rules { grid-column: 1 / -1; }

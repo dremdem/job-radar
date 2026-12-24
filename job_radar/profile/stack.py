@@ -3,7 +3,8 @@
 The catalogue (``Tech``) has a pattern for each technology the stack check asks about:
 the ``gap`` entries of the skills dictionary (``profile.skills``). The user's ``Profile``
 (profile.yaml) says what they know, what they can learn quickly and what is a blocker,
-plus where they live. ``unknown_mentions`` lists the technologies a description asks for
+plus where they live; ``levels`` gives the level of every dictionary entry a profile lists.
+``unknown_mentions`` lists the technologies a description asks for
 and the profile lacks; ``says_optional`` and ``known_alternative`` soften a mention that
 is a plus or offers a choice. See docs/ai.md#stack-vs-your-cv.
 
@@ -92,6 +93,27 @@ class Profile:
             for name in [*self.learnable, *self.blockers]
             if name.lower() not in catalogue
         ]
+
+
+# The level of a technology no list of the profile has.
+UNKNOWN = "unknown"
+
+
+def levels(profile: Profile) -> dict[str, str]:
+    """Dictionary name -> known / learnable / blocker, for what the profile lists under
+    any name the skills dictionary has for it."""
+    found: dict[str, str] = {}
+    # the last one wins, as in ``Profile.level``: known over blocker over learnable
+    for level, names in (
+        ("learnable", profile.learnable),
+        ("blocker", profile.blockers),
+        ("known", profile.known),
+    ):
+        for name in names:
+            skill = profile_skills.by_name(name)
+            if skill is not None:
+                found[skill.name] = level
+    return found
 
 
 def _items(value) -> list[str]:

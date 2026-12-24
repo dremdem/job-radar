@@ -112,7 +112,7 @@ Settings come from environment variables with the `JOB_RADAR_` prefix, or from `
 | `JOB_RADAR_AI_ANALYSIS` | `false` | Analyze descriptions with the local model on every sync; off by default, Claude does the filtering ([docs/ai.md](ai.md)) |
 | `JOB_RADAR_PROFILE` | `data/profile.yaml` | Your stack from the CV; vacancies requiring other technologies are marked ([docs/ai.md](ai.md#stack-vs-your-cv), example: `profile.example.yaml`) |
 | `JOB_RADAR_HH_DIGESTS_SINCE` | — | Import hh.ru «Вакансии по подписке» digests received on or after this date ([docs/hh.md](hh.md#digests-вакансии-по-подписке-102)) |
-| `JOB_RADAR_CV_PATH` | — | Your CV (Markdown) for Claude's deep analysis ([docs/claude.md](claude.md)) |
+| `JOB_RADAR_CV_PATH` | — | Your CV (Markdown): read by Claude's deep analysis ([docs/claude.md](claude.md)) and checked on the Profile page ([docs/cv.md](cv.md)) |
 | `JOB_RADAR_CLAUDE_COMMAND` | `claude` | Claude Code CLI used in print mode, on your subscription ([docs/claude.md](claude.md)) |
 | `JOB_RADAR_LINKEDIN_PUBLIC_SEARCH` | `false` | Opt-in public LinkedIn search, with limits in [docs/linkedin-public-search.md](linkedin-public-search.md) |
 
