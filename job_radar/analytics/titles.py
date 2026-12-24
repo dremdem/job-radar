@@ -64,7 +64,9 @@ def words(title: str) -> set[str]:
     return {word for word in found if len(word) > 1 and not word.isdigit() and word not in STOP}
 
 
-def _passed(state: models.OpportunityState, auto_ignore_reason: str | None) -> bool:
+def passed(state: models.OpportunityState, auto_ignore_reason: str | None) -> bool:
+    """Whether a vacancy passed the location and format rules: it is not auto-ignored for
+    one of them."""
     if state is not _STATE.AUTO_IGNORE:
         return True
     return review_reasons.from_rule(auto_ignore_reason).group not in NOT_PASSED
@@ -82,7 +84,7 @@ def build(
     levels = [collections.Counter[str]() for _ in periods]
     languages = [collections.Counter[str]() for _ in periods]
     named = [collections.Counter[str]() for _ in periods]
-    passed: collections.Counter[str] = collections.Counter()
+    passed_rules: collections.Counter[str] = collections.Counter()
     went_on: collections.Counter[str] = collections.Counter()
     scores: dict[str, list[float]] = collections.defaultdict(list)
     other: list[dict[str, t.Any]] = []
@@ -111,7 +113,7 @@ def build(
         named[n].update(words(title or ""))
         if n:
             continue
-        passed[parsed.role] += _passed(state, auto_ignore_reason)
+        passed_rules[parsed.role] += passed(state, auto_ignore_reason)
         went_on[parsed.role] += state in WENT_ON
         if score is not None:
             scores[parsed.role].append(score)
@@ -140,7 +142,7 @@ def build(
     role_rows = [
         row(roles, key, profile_titles.ROLES[key])
         | {
-            "passed": passed[key],
+            "passed": passed_rules[key],
             "went_on": went_on[key],
             "score": round(statistics.fmean(scores[key]), 1) if scores[key] else None,
         }
@@ -156,7 +158,7 @@ def build(
     rising.sort(key=lambda word: (-(word["share"] - word["share_average"]), word["key"]))
     return {
         "total": total,
-        "passed": sum(passed.values()),
+        "passed": sum(passed_rules.values()),
         "roles": role_rows,
         "seniority": level_rows,
         "languages": language_rows,

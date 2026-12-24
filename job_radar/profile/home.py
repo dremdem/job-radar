@@ -49,9 +49,15 @@ def _profile_path() -> pathlib.Path:
     return config.Settings().profile
 
 
+def current_profile() -> profile_stack.Profile | None:
+    """The profile file of the settings, re-read when it changes; ``None`` without one.
+    For code that has no request to take the settings from: a sync step, a command."""
+    return profile_stack.current_profile(_profile_path())
+
+
 def current_home() -> Home:
     """Home from the profile file, re-read when it changes; empty without a profile."""
-    profile = profile_stack.current_profile(_profile_path())
+    profile = current_profile()
     if profile is None:
         return Home()
     return Home(profile.home, tuple(profile.home_regions))

@@ -26,8 +26,10 @@ import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.periods as analytics_periods
+import job_radar.analytics.titles as analytics_titles
 import job_radar.analytics.trends as analytics_trends
 import job_radar.models as models
+import job_radar.profile.home as profile_home
 import job_radar.profile.skills as profile_skills
 import job_radar.profile.stack as profile_stack
 import job_radar.profile.titles as profile_titles
@@ -59,9 +61,11 @@ class Vacancy(t.NamedTuple):
     created: dt.datetime
     # ``None``: no description was read
     asked: Asked | None
+    # not auto-ignored for the location or the work format
+    passed: bool
 
 
-def _vacancies(session: sa_orm.Session, start: dt.datetime, end: dt.datetime) -> list[Vacancy]:
+def vacancies(session: sa_orm.Session, start: dt.datetime, end: dt.datetime) -> list[Vacancy]:
     """Every vacancy that arrived from ``start`` to ``end``, newest first, each with what
     its latest read description asks for."""
     arrived = (
@@ -97,8 +101,14 @@ def _vacancies(session: sa_orm.Session, start: dt.datetime, end: dt.datetime) ->
         if skill not in answer or trust[source] >= answer[skill][0]:
             answer[skill] = (trust[source], requirement)
     found = []
-    for opportunity_id, title, created in session.execute(
-        sa.select(models.Opportunity.id, models.Opportunity.title, models.Opportunity.created_at)
+    for opportunity_id, title, created, state, rule in session.execute(
+        sa.select(
+            models.Opportunity.id,
+            models.Opportunity.title,
+            models.Opportunity.created_at,
+            models.Opportunity.state,
+            models.Opportunity.auto_ignore_reason,
+        )
         .where(*arrived)
         .order_by(models.Opportunity.created_at.desc(), models.Opportunity.id.desc())
     ):
@@ -110,7 +120,9 @@ def _vacancies(session: sa_orm.Session, start: dt.datetime, end: dt.datetime) ->
                 if requirement != scoring_skills.NOT_NEEDED
             }
         moment = created if created.tzinfo else created.replace(tzinfo=dt.UTC)
-        found.append(Vacancy(opportunity_id, profile_titles.parse(title).role, moment, asked))
+        role = profile_titles.parse(title).role
+        passed = analytics_titles.passed(state, rule)
+        found.append(Vacancy(opportunity_id, role, moment, asked, passed))
     return found
 
 
@@ -185,11 +197,6 @@ def _family(name: str) -> set[str]:
     return found
 
 
-def _profile(session: sa_orm.Session) -> profile_stack.Profile | None:
-    settings = session.info.get("settings")
-    return profile_stack.current_profile(settings.profile) if settings else None
-
-
 def build(
     session: sa_orm.Session,
     period: analytics_periods.Period,
@@ -199,15 +206,15 @@ def build(
     profile: profile_stack.Profile | None = None,
 ) -> dict[str, t.Any]:
     """The technologies of the period with their counts, shares, places and trends, the
-    pairs and the roles to narrow by, as JSON-ready data. ``profile`` is read from the
-    session's settings when it is not given."""
+    pairs and the roles to narrow by, as JSON-ready data. ``profile`` is the profile file
+    of the settings when it is not given."""
     periods = [period, *analytics_trends.earlier(period)]
     bounds = [p.bounds(tz) for p in periods]
-    vacancies = _vacancies(session, bounds[-1][0], bounds[0][1])
+    arrived_all = vacancies(session, bounds[-1][0], bounds[0][1])
     described: list[list[Asked]] = [[] for _ in periods]
     arrived = 0
     per_role: collections.Counter[str] = collections.Counter()
-    for vacancy in vacancies:
+    for vacancy in arrived_all:
         n = next(i for i, (start, end) in enumerate(bounds) if start <= vacancy.created < end)
         if n == 0 and vacancy.asked is not None:
             per_role[vacancy.role] += 1
@@ -227,7 +234,7 @@ def build(
         nice.update(name for name, need in asked.items() if need == scoring_skills.NICE)
     ranks = _ranks(counts[0])
     ranks_before = _ranks(counts[1]) if len(counts) > 1 else {}
-    level = levels(profile if profile is not None else _profile(session))
+    level = levels(profile if profile is not None else profile_home.current_profile())
 
     def row(name: str) -> dict[str, t.Any] | None:
         skill = profile_skills.by_name(name)
@@ -310,7 +317,7 @@ def listing(
     call it a nice-to-have, ``other`` the ones that name this technology too, ``role``
     the ones of a role."""
     asked_as: dict[int, str | None] = {}
-    for vacancy in _vacancies(session, *period.bounds(tz)):
+    for vacancy in vacancies(session, *period.bounds(tz)):
         asked = vacancy.asked or {}
         if technology not in asked or (role and vacancy.role != role):
             continue
@@ -319,10 +326,10 @@ def listing(
         asked_as[vacancy.id] = asked[technology]
     if not asked_as:
         return []
-    vacancies = session.scalars(
+    found = session.scalars(
         sa.select(models.Opportunity)
         .options(sa_orm.joinedload(models.Opportunity.company))
         .where(models.Opportunity.id.in_(asked_as))
         .order_by(models.Opportunity.created_at.desc(), models.Opportunity.id.desc())
     )
-    return [(vacancy, asked_as[vacancy.id]) for vacancy in vacancies]
+    return [(opportunity, asked_as[opportunity.id]) for opportunity in found]

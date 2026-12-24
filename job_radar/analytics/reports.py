@@ -25,6 +25,7 @@ import sqlalchemy.orm as sa_orm
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
+import job_radar.analytics.learning as analytics_learning
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.sources as analytics_sources
 import job_radar.analytics.technologies as analytics_technologies
@@ -89,6 +90,8 @@ SECTIONS: list[Section] = [
         live=True,
         own_trend=True,
     ),
+    # and what of it the profile lacks, ranked
+    Section("learning", "What to learn", analytics_learning.build, live=True),
 ]
 
 
