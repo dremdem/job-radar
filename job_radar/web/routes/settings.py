@@ -14,6 +14,7 @@ import job_radar.ai.local.analysis as local_analysis
 import job_radar.ai.skills as ai_skills
 import job_radar.analytics.periods as analytics_periods
 import job_radar.profile.stack as profile_stack
+import job_radar.profile.variants as profile_variants
 import job_radar.review.auto_ignore as review_auto_ignore
 import job_radar.sources.linkedin.chrome as linkedin_chrome
 import job_radar.sources.linkedin.public as linkedin_public
@@ -179,6 +180,24 @@ def save_profile_page(
     }
     context["message"] = message
     return web_templating.templates.TemplateResponse(request, "profile.html", context)
+
+
+@router.post("/profile/cv")
+def save_cv_marks(
+    settings: web_deps.SettingsDep,
+    session: web_deps.SessionDep,
+    default: t.Annotated[str, fastapi.Form()] = "",
+    base: t.Annotated[str, fastapi.Form()] = "",
+) -> fastapi_responses.RedirectResponse:
+    """Save which CV is the default and which one, if any, is the base
+    (docs/cv.md#several-cvs). Only the name of a file that is there is kept."""
+    variants = profile_variants.found(profile_variants.Paths.of(settings))
+    names = {variant.name for variant in variants}
+    marks = profile_variants.Marks(
+        default if default in names else None, base if base in names else None
+    )
+    profile_variants.save_marks(session, marks)
+    return fastapi_responses.RedirectResponse("/profile#cv-check", status_code=303)
 
 
 @router.post("/settings/apply", response_class=fastapi_responses.HTMLResponse)

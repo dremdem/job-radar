@@ -32,8 +32,8 @@ import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
-import job_radar.profile.cv as profile_cv
 import job_radar.profile.stack as profile_stack
+import job_radar.profile.variants as profile_variants
 import job_radar.scoring.skills as scoring_skills
 
 if t.TYPE_CHECKING:
@@ -651,11 +651,11 @@ def write_advice(
     if claude_analysis.status(session).done_today >= claude.daily_cap:
         echo("analytics: the conclusion on what to learn waits, Claude's daily cap is reached")
         return
-    cv = settings.cv_path.expanduser() if settings.cv_path else None
+    cv = profile_variants.current(session, settings)
     outcome = analytics_advice.write(
         session,
         runner,
-        cv=cv.read_text() if cv and cv.exists() else None,
+        cv=cv.text if cv is not None else None,
         model=claude.model,
         language=claude.language,
     )
@@ -678,7 +678,7 @@ def write_cv_advice(
     (docs/analytics.md#the-advice-by-claude). Nothing is asked when Claude is off or not
     installed, without a CV, when the advice is written, or while the daily cap is
     reached."""
-    cv = profile_cv.load(settings.cv_path)
+    cv = profile_variants.current(session, settings)
     if not settings.claude_worker or cv is None or analytics_cv_advice.due(session) is None:
         return
     runner = runner or claude_cli(settings)
@@ -717,7 +717,7 @@ def cv_advice_now(
     return analytics_cv_advice.write(
         session,
         runner,
-        cv=profile_cv.load(settings.cv_path),
+        cv=profile_variants.current(session, settings),
         model=claude.model,
         language=claude.language,
         profile=profile_stack.load_profile(settings.profile),

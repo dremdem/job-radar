@@ -28,40 +28,92 @@
   </div>
   <p class="mt-3"><button type="submit" class="btn btn-primary">Save</button></p>
 </form>
-<section id="cv-check" class="panel-card cv-check mt-4">
-  <span class="card-label">Your CV</span>
-  {% if not cv.configured %}
-  <p class="small muted mb-0" id="cv-missing">Not set: add <code>JOB_RADAR_CV_PATH</code> with the path of a Markdown file to <code>.env</code>. Details: docs/cv.md.</p>
-  {% elif not cv.found %}
-  <p class="small muted mb-0" id="cv-missing">No file at <code>{{ cv.path }}</code> (<code>JOB_RADAR_CV_PATH</code>).</p>
-  {% else %}
-  <p class="small muted"><code>{{ cv.path }}</code> · {{ cv.words }} words · changed {{ cv.modified | local("%d.%m.%Y %H:%M") }} · version <code>{{ cv.digest }}</code>. The file is read where it lies; no model is asked. What each rule looks at: docs/cv.md.</p>
-  <ul class="cv-rules" id="cv-rules">
-    {% for finding in cv.findings %}
+{% macro cv_check(row, ids) %}
+  <ul class="cv-rules"{% if ids %} id="cv-rules"{% endif %}>
+    {% for finding in row.findings %}
     <li data-rule="{{ finding.key }}" data-ok="{{ "yes" if finding.ok else "no" }}">
       <span class="cv-mark" title="{{ "Fine" if finding.ok else "Worth a look" }}">{{ "✓" if finding.ok else "!" }}</span>
-      <span><b>{{ finding.title }}.</b> {{ finding.text }}{% if not finding.ok %}{% endif %}
+      <span><b>{{ finding.title }}.</b> {{ finding.text }}
       {% if finding.examples %}
       <span class="cv-examples">{% for example in finding.examples %}<span>{{ example }}</span>{% endfor %}</span>
       {% endif %}</span>
     </li>
     {% endfor %}
   </ul>
-  {% if cv.advice %}
+  {% if ids and cv.advice %}
   <p class="small" id="cv-advice-link"><a href="{{ cv.advice.href }}">Claude's advice on the CV</a>, written {{ cv.advice.built_at | local("%d.%m.%Y %H:%M") }}{% if cv.advice.stale %} <span class="muted">for an older version of the file: ask again on that page</span>{% endif %}.</p>
   {% endif %}
-  {% if not cv.profile %}
-  <p class="small muted mb-0" id="cv-no-profile">Save the profile above to compare the CV with it.</p>
-  {% elif not cv.missing and not cv.unlisted %}
-  <p class="small muted mb-0" id="cv-agrees">The CV and the profile agree: everything known is named in the CV, and the CV names no technology the stack check would count as a gap.</p>
+  {% if row.beyond is not none %}
+  {% if not row.beyond %}
+  <p class="small muted" data-beyond="nothing">Says nothing the base (<b>{{ cv.base }}</b>) does not: every technology and every date range of its experience is in the base too.</p>
   {% else %}
-  {% if cv.missing %}
-  <p class="small" id="cv-known-missing"><b>Known, but not in the CV</b> <span class="muted">(the skill is there, the word is not)</span>: {{ cv.missing | join(", ") }}</p>
+  {% if row.beyond.technologies %}
+  <p class="small" data-beyond="technologies"><b>Named here, not in the base</b> <span class="muted">({{ cv.base }})</span>: {{ row.beyond.technologies | join(", ") }}</p>
   {% endif %}
-  {% if cv.unlisted %}
-  <p class="small mb-0" id="cv-unlisted"><b>In the CV, but not known in the profile</b> <span class="muted">(a vacancy that requires one loses points for it)</span>: {% for name, level in cv.unlisted %}{{ name }} <span class="muted">({{ "not listed" if level == "unknown" else level }})</span>{{ ", " if not loop.last }}{% endfor %}</p>
+  {% if row.beyond.ranges %}
+  <p class="small" data-beyond="ranges"><b>Date ranges of the experience that the base does not have</b> <span class="muted">({{ cv.base }})</span>: {{ row.beyond.ranges | join(", ") }}</p>
   {% endif %}
   {% endif %}
+  {% endif %}
+  {% if not cv.profile %}
+  <p class="small muted mb-0"{% if ids %} id="cv-no-profile"{% endif %}>Save the profile above to compare the CV with it.</p>
+  {% elif not row.missing and not row.unlisted %}
+  <p class="small muted mb-0"{% if ids %} id="cv-agrees"{% endif %}>The CV and the profile agree: everything known is named in the CV, and the CV names no technology the stack check would count as a gap.</p>
+  {% else %}
+  {% if row.missing %}
+  <p class="small"{% if ids %} id="cv-known-missing"{% endif %} data-compared="missing"><b>Known, but not in the CV</b> <span class="muted">(the skill is there, the word is not)</span>: {{ row.missing | join(", ") }}</p>
+  {% endif %}
+  {% if row.unlisted %}
+  <p class="small mb-0"{% if ids %} id="cv-unlisted"{% endif %} data-compared="unlisted"><b>In the CV, but not known in the profile</b> <span class="muted">(a vacancy that requires one loses points for it)</span>: {% for name, level in row.unlisted %}{{ name }} <span class="muted">({{ "not listed" if level == "unknown" else level }})</span>{{ ", " if not loop.last }}{% endfor %}</p>
+  {% endif %}
+  {% endif %}
+{% endmacro %}
+<section id="cv-check" class="panel-card cv-check mt-4">
+  <span class="card-label">{{ "Your CVs" if cv.several else "Your CV" }}</span>
+  {% if not cv.configured %}
+  <p class="small muted mb-0" id="cv-missing">Not set: add <code>JOB_RADAR_CV_PATH</code> with the path of a Markdown file to <code>.env</code>, or <code>JOB_RADAR_CV_DIR</code> with a folder of them. Details: docs/cv.md.</p>
+  {% elif not cv.found %}
+  <p class="small muted mb-0" id="cv-missing">{% if cv.path %}No file at <code>{{ cv.path }}</code> (<code>JOB_RADAR_CV_PATH</code>).{% endif %}{% if cv.folder %} No Markdown file in <code>{{ cv.folder }}</code> (<code>JOB_RADAR_CV_DIR</code>).{% endif %}</p>
+  {% elif not cv.several %}
+  {% set row = cv.chosen %}
+  <p class="small muted"><code>{{ row.path }}</code> · {{ row.words }} words · changed {{ row.modified | local("%d.%m.%Y %H:%M") }} · version <code>{{ row.digest }}</code>. The file is read where it lies; no model is asked. What each rule looks at: docs/cv.md.</p>
+  {{ cv_check(row, true) }}
+  {% else %}
+  <p class="small muted">One Markdown file each{% if cv.folder %}, from <code>{{ cv.folder }}</code>{% endif %}. The files are read where they lie; no model is asked. The <b>default</b> one is what Claude's analysis and the analytics read; the <b>base</b>, if you keep one, is the full record the others are compared with. Details: docs/cv.md#several-cvs.</p>
+  {% if cv.lost %}
+  <p class="small" id="cv-lost">{% for mark, name in cv.lost.items() %}The {{ mark }} was <b>{{ name }}</b>, and there is no such file now (renamed or deleted?). {% endfor %}Choose again and save.</p>
+  {% endif %}
+  <form method="post" action="/profile/cv" id="cv-variants">
+    <div class="table-responsive">
+    <table class="table table-sm align-middle cv-variants">
+      <thead><tr><th>Variant</th><th class="text-end">Words</th><th>Changed</th><th>Version</th><th>Check</th><th class="text-center">Default</th><th class="text-center">Base</th></tr></thead>
+      <tbody>
+        {% for row in cv.variants %}
+        <tr data-variant="{{ row.name }}">
+          <td><a href="#cv-variant-{{ loop.index }}">{{ row.name }}</a></td>
+          <td class="text-end">{{ row.words }}</td>
+          <td>{{ row.modified | local("%d.%m.%Y %H:%M") }}</td>
+          <td><code>{{ row.digest }}</code></td>
+          <td>{{ row.fine }} of {{ row.findings | length }} fine</td>
+          <td class="text-center"><input type="radio" class="form-check-input" name="default" value="{{ row.name }}" aria-label="{{ row.name }} is the default"{% if row.default %} checked{% endif %}></td>
+          <td class="text-center"><input type="radio" class="form-check-input" name="base" value="{{ row.name }}" aria-label="{{ row.name }} is the base"{% if row.base %} checked{% endif %}></td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td colspan="6" class="muted text-end">No base: the variants are not compared</td>
+          <td class="text-center"><input type="radio" class="form-check-input" name="base" value="" aria-label="No base"{% if not cv.base %} checked{% endif %}></td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+    <p><button type="submit" class="btn btn-primary btn-sm">Save</button></p>
+  </form>
+  {% for row in cv.variants %}
+  <details class="cv-variant" id="cv-variant-{{ loop.index }}" data-variant="{{ row.name }}"{% if row.default %} open{% endif %}>
+    <summary><b>{{ row.name }}</b>{% if row.default %} <span class="badge text-bg-secondary">default</span>{% endif %}{% if row.base %} <span class="badge text-bg-secondary">base</span>{% endif %} <span class="muted small"><code>{{ row.path }}</code></span></summary>
+    {{ cv_check(row, row.default) }}
+  </details>
+  {% endfor %}
   {% endif %}
 </section>
 {% endblock %}

@@ -6,6 +6,7 @@ Usage:
 
 import dataclasses
 import datetime as dt
+import pathlib
 import urllib.parse as urllib_parse
 
 import fastapi
@@ -23,6 +24,7 @@ import job_radar.history.rejections as history_rejections
 import job_radar.models as models
 import job_radar.profile.cv as profile_cv
 import job_radar.profile.stack as profile_stack
+import job_radar.profile.variants as profile_variants
 import job_radar.review.auto_ignore as review_auto_ignore
 import job_radar.review.notes as review_notes
 import job_radar.review.suggestions as review_suggestions
@@ -252,6 +254,13 @@ def save_close_after(session: sa_orm.Session, seconds: float) -> None:
     session.commit()
 
 
+def _cv_path(session: sa_orm.Session, settings: config.Settings) -> pathlib.Path | None:
+    """The CV Claude reads, for the Settings page: the default one when its file is
+    there, else the path of the settings."""
+    cv = profile_variants.current(session, settings)
+    return cv.path if cv is not None else settings.cv_path
+
+
 def settings_context(session: sa_orm.Session, settings: config.Settings) -> dict:
     return {
         "rules": review_auto_ignore.load_rules(session),
@@ -263,43 +272,87 @@ def settings_context(session: sa_orm.Session, settings: config.Settings) -> dict
         "close_after": load_close_after(session),
         "models": claude_analysis.MODELS,
         "languages": claude_analysis.LANGUAGES,
-        "cv_path": settings.cv_path,
+        "cv_path": _cv_path(session, settings),
         "analytics_length": analytics_periods.load_length(session),
         "analytics_lengths": analytics_periods.LENGTHS,
         "message": None,
     }
 
 
-def cv_context(settings: config.Settings, session: sa_orm.Session | None = None) -> dict:
-    """The block "Your CV" of the Profile page: the file, what the rules of the check say,
-    the comparison with the profile (docs/cv.md) and, with a session, where Claude's
-    latest advice on the CV is and whether the file has changed since."""
-    if settings.cv_path is None:
-        return {"configured": False}
-    cv = profile_cv.load(settings.cv_path)
-    if cv is None:
-        return {"configured": True, "found": False, "path": settings.cv_path.expanduser()}
-    profile = profile_stack.load_profile(settings.profile)
+def _cv_variant(
+    variant: profile_variants.Variant,
+    profile: profile_stack.Profile | None,
+    chosen: profile_variants.Variant,
+    base: profile_variants.Variant | None,
+) -> dict:
+    """One CV as the Profile page draws it: the file, what the rules of the check say,
+    the comparison with the profile and, when another variant is the base, what this one
+    says beyond it (``None``: nothing to compare with)."""
+    cv = variant.cv
     compared = profile_cv.against_profile(cv.text, profile) if profile else None
-    advice = analytics_cv_advice.latest(session) if session is not None else None
+    findings = profile_cv.check(cv.text)
     return {
+        "name": variant.name,
+        "default": variant is chosen,
+        "base": variant is base,
+        "path": cv.path,
+        "digest": cv.digest,
+        "modified": cv.modified,
+        "words": profile_cv.words(cv.text),
+        "findings": findings,
+        "fine": sum(1 for finding in findings if finding.ok),
+        "missing": compared.missing if compared else [],
+        "unlisted": compared.unlisted if compared else [],
+        "beyond": profile_variants.beyond(cv.text, base.cv.text)
+        if base is not None and variant is not base
+        else None,
+    }
+
+
+def cv_context(settings: config.Settings, session: sa_orm.Session | None = None) -> dict:
+    """The block "Your CV" of the Profile page (docs/cv.md): every variant with its file,
+    its check and its comparison with the profile; which one is the default (``chosen``)
+    and which the base; the marks that name a file that is gone; and, with a session,
+    where Claude's latest advice on the CV is and whether the default has changed since."""
+    paths = profile_variants.Paths.of(settings)
+    if paths.cv_path is None and paths.cv_dir is None:
+        return {"configured": False}
+    where = {
+        "path": paths.cv_path.expanduser() if paths.cv_path else None,
+        "folder": paths.cv_dir.expanduser() if paths.cv_dir else None,
+    }
+    variants = profile_variants.found(paths)
+    if not variants:
+        return {"configured": True, "found": False} | where
+    marks = (
+        profile_variants.load_marks(session) if session is not None else profile_variants.Marks()
+    )
+    chosen = profile_variants.default(variants, marks)
+    base = profile_variants.base(variants, marks)
+    profile = profile_stack.load_profile(settings.profile)
+    rows = [_cv_variant(variant, profile, chosen, base) for variant in variants]
+    advice = analytics_cv_advice.latest(session) if session is not None else None
+    lost = {"default": marks.default, "base": marks.base}
+    return where | {
         "advice": {
             "href": f"/analytics?period={advice.period_start.isoformat()}#cv-advice",
             "built_at": advice.built_at,
-            "stale": advice.data.get("cv_digest") != cv.digest,
+            "stale": advice.data.get("cv_digest") != chosen.cv.digest,
         }
         if advice is not None
         else None,
         "configured": True,
         "found": True,
-        "path": cv.path,
-        "digest": cv.digest,
-        "modified": cv.modified,
-        "words": profile_cv.words(cv.text),
-        "findings": profile_cv.check(cv.text),
+        "several": len(variants) > 1,
+        "variants": rows,
+        "chosen": next(row for row in rows if row["default"]),
+        "base": base.name if base is not None else None,
+        "lost": {
+            mark: name
+            for mark, name in lost.items()
+            if name and profile_variants.named(variants, name) is None
+        },
         "profile": profile is not None,
-        "missing": compared.missing if compared else [],
-        "unlisted": compared.unlisted if compared else [],
     }
 
 
