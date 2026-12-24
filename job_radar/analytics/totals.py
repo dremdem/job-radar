@@ -2,7 +2,7 @@
 
 ``build`` counts the vacancies that arrived (``opportunities.created_at``), the decisions
 made in the queue and not undone and the ones that marked a vacancy interested
-(``user_actions``), the confirmed applications, the applications that got their first
+(``user_actions``), the applications sent (``history.sent``), the ones that got their first
 answer and their first interview step in the period (``history.answers``), the
 rejections, and how many vacancies arrived on each day. The result is plain JSON, stored
 by ``analytics.reports`` for a finished period; ``VERSION`` is raised when the numbers
@@ -37,7 +37,8 @@ NUMBERS = {
 }
 # Raised when the numbers change, so stored reports are counted again
 # (docs/analytics.md#when-a-report-is-built). 2: interested, answers, interviews.
-VERSION = 2
+# 3: an application is also a vacancy marked applied (#117).
+VERSION = 3
 
 
 def _count(session: sa_orm.Session, column: t.Any, bounds: tuple, *where: t.Any) -> int:
@@ -69,18 +70,10 @@ def build(
         )
     ).all()
     per_day = collections.Counter(analytics_periods.local_day(at, tz) for at in created)
-    confirmed = models.Application.review == models.ApplicationReview.CONFIRMED
     kept = models.UserAction.undone_at.is_(None)
     # An answer is dated by itself, so every application sent before the period ended
     # can get its first one here.
-    outcomes = history_answers.outcomes(
-        session,
-        session.scalars(
-            sa.select(models.Application).where(
-                models.Application.applied_at < bounds[1], confirmed
-            )
-        ).all(),
-    )
+    outcomes = history_answers.outcomes(session, until=bounds[1])
     return {
         "new": len(created),
         "decisions": _count(session, models.UserAction.created_at, bounds, kept),
@@ -91,7 +84,7 @@ def build(
             kept,
             models.UserAction.to_state == models.OpportunityState.INTERESTED,
         ),
-        "applications": _count(session, models.Application.applied_at, bounds, confirmed),
+        "applications": sum(outcome.applied_at >= bounds[0] for outcome in outcomes),
         "answers": _first_in(bounds, (outcome.first for outcome in outcomes)),
         "interviews": _first_in(
             bounds, (outcome.first_of(history_answers.INTERVIEW) for outcome in outcomes)

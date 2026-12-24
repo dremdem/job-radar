@@ -209,3 +209,31 @@ def test_log_start_is_the_local_day_of_the_first_decision(session):
     assert analytics_totals.log_start(session, dt.UTC) == dt.date(2026, 11, 19)
     bangkok = dt.timezone(dt.timedelta(hours=7))
     assert analytics_totals.log_start(session, bangkok) == dt.date(2026, 11, 20)
+
+
+def test_applications_count_the_vacancies_marked_applied_too(session):
+    """One application known from both records is one; a mark alone is one (#117)."""
+    for company, changed in (("Acme", "2026-12-15T10:00:00"), ("Globex", "2026-12-16T10:00:00")):
+        session.add(
+            models.Opportunity(
+                title="Backend Engineer",
+                company=dedup.get_or_create_company(session, company),
+                state=models.OpportunityState.APPLIED,
+                created_at=at("2026-12-01T10:00:00"),
+                state_changed_at=at(changed),
+            )
+        )
+    application(session, "Acme", "2026-12-15T09:00:00")
+    application(session, "Initech", "2026-12-17T09:00:00")
+    # marked before the week
+    session.add(
+        models.Opportunity(
+            title="Backend Engineer",
+            company=dedup.get_or_create_company(session, "Hooli"),
+            state=models.OpportunityState.APPLIED,
+            created_at=at("2026-12-01T10:00:00"),
+            state_changed_at=at("2026-12-10T10:00:00"),
+        )
+    )
+    session.commit()
+    assert analytics_totals.build(session, WEEK, dt.UTC)["applications"] == 3

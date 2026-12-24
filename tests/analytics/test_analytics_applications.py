@@ -151,6 +151,39 @@ def test_an_answer_after_the_period_still_counts_for_its_application(session):
     assert (data["sent"], data["rejected"], data["median_days"]) == (1, 1, 10)
 
 
+def test_a_vacancy_marked_applied_is_an_application(session):
+    """Without a confirmation the mark in the queue is the application (#117)."""
+    opportunity = models.Opportunity(
+        title="Backend Engineer",
+        company=dedup.get_or_create_company(session, "Acme"),
+        state=models.OpportunityState.APPLIED,
+        created_at=at("2026-12-07T10:00:00"),
+        state_changed_at=at("2026-12-08T10:00:00"),
+    )
+    session.add(opportunity)
+    # the same application once more: its confirmation, not linked to the vacancy
+    applied(session, "Acme", "2026-12-08T09:00:00")
+    # marked only, another company, answered
+    session.add(
+        models.Opportunity(
+            title="Python Developer",
+            company=dedup.get_or_create_company(session, "Globex"),
+            state=models.OpportunityState.APPLIED,
+            created_at=at("2026-12-07T10:00:00"),
+            state_changed_at=at("2026-12-09T10:00:00"),
+        )
+    )
+    rejected(session, "Globex", "2026-12-11T12:00:00")
+    session.commit()
+    data = analytics_applications.build(session, WEEK, dt.UTC, NOW)
+    assert (data["sent"], data["answered"], data["rejected"]) == (2, 1, 1)
+    by_company = {row["company"]: row for row in data["rows"]}
+    assert by_company["Acme"]["known_from"] == "both"
+    assert by_company["Acme"]["opportunity_id"] == opportunity.id
+    assert by_company["Globex"]["known_from"] == "queue"
+    assert (by_company["Globex"]["role"], by_company["Globex"]["days"]) == ("Python Developer", 2)
+
+
 def test_the_section_is_live_and_never_stored(session):
     session.add(
         models.Opportunity(

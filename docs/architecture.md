@@ -115,7 +115,7 @@ Why the order holds: sources store a vacancy and then call the rules (`review`) 
 | analytics | `analytics/` | Reports per period ([analytics.md](analytics.md)): `periods.py` (calendar periods, the period setting), `reports.py` (the sections, stored reports), `totals.py`, `vacancies.py` (how far the vacancies of a period went), `applications.py` (what became of the applications of a period) |
 | sources | `sources/` | Everything that brings vacancies and mail in: `gmail/`, `linkedin/`, `hh/`, `telegram/`, `boards/` (`himalayas`, `hackernews`, `remoteok`, `jobicy`, `fdetimes`, `feeds`), `ats/` (original postings on employer ATS boards), `manual.py`, the shared `titles.py` and `http.py`, and `capture_read.js` (the page reader of the bookmarklet and the Chrome fill) |
 | ai | `ai/` | `local/` (Ollama), `claude/` (Claude Code), `skills.py` (skills gap report) |
-| history | `history/` | `applications.py`, `rejections.py`, `contacts.py`, `answers.py` (what a company answered to an application) |
+| history | `history/` | `applications.py`, `rejections.py`, `contacts.py`, `sent.py` (the applications you sent, from mail and from the queue, each once), `answers.py` (what a company answered to an application) |
 | review | `review/` | The queue: `auto_ignore.py`, `applied_duplicates.py`, `notes.py`, `suggestions.py`, `undo.py` |
 | scoring | `scoring/` | Checks that need no model and no decision: `rules.py`, `description.py`, `language.py`, `findings.py` |
 | profile | `profile/` | Who the user is: `home.py`, `stack.py` |

@@ -208,6 +208,7 @@ def test_applications_section_shows_the_funnel_and_the_table(client, session):
     assert "Backend Engineer" in text
     assert "rejection ·" in text
     assert "waiting 0 days" in text
+    assert "Known from" in text and '<td class="text-nowrap muted">mail</td>' in text
 
 
 def test_applications_of_a_stored_period_are_marked_as_counted_now(client, session):
