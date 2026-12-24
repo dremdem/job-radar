@@ -6,6 +6,7 @@
 {% if advice.can_ask %}
 <form class="d-inline" hx-post="/analytics/cv/advice" hx-target="#cv-advice" hx-swap="outerHTML">
   <input type="hidden" name="period" value="{{ advice.period }}">
+  {% if advice.other %}<input type="hidden" name="cv" value="{{ advice.other }}">{% endif %}
   <button type="submit" class="btn btn-sm btn-outline-secondary" id="cv-advice-ask">{{ label }}</button>
 </form>
 {% elif advice.claude_off %}
@@ -14,13 +15,16 @@
 <span class="small muted" id="cv-advice-off">Claude Code is not installed, so nothing can be asked.</span>
 {% endif %}
 {% endmacro %}
-<div id="cv-advice" data-state="{{ advice.state }}"{% if advice.state == "running" %} hx-get="/analytics/cv/advice?period={{ advice.period }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
-<h3 class="chart-title">Advice by Claude</h3>
+<div id="cv-advice" data-state="{{ advice.state }}"{% if advice.state == "running" %} hx-get="/analytics/cv/advice?period={{ advice.period }}{% if advice.other %}&amp;cv={{ advice.other | urlencode }}{% endif %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+<h3 class="chart-title">Advice by Claude{% if advice.cv %} <span class="muted" id="cv-advice-cv">· {{ advice.cv }}</span>{% endif %}</h3>
 {% if advice.state == "running" %}
 <p class="small mb-0" id="cv-advice-running">Claude is reading the CV and the numbers of the period. It takes about a minute; the advice appears here by itself.</p>
 {% elif advice.state == "done" %}
 {% if advice.stale %}
 <p class="notice-inline small mb-2" id="cv-advice-stale">The CV has changed since: this advice is for the version <code>{{ advice.digest }}</code> of the file.</p>
+{% endif %}
+{% if advice.written_for %}
+<p class="notice-inline small mb-2" id="cv-advice-written-for">Written for the CV <b>{{ advice.written_for }}</b>, the default one then.</p>
 {% endif %}
 {% if advice.partial %}
 <p class="small muted mb-2" id="cv-advice-partial">Written while the period was still running, from the numbers so far. It is written again once the period is over.</p>
@@ -40,7 +44,7 @@
 <p class="small muted mb-2" id="cv-advice-failed">Claude could not write the advice of this period ({{ advice.attempts }} of {{ advice.tries }} tries): {{ advice.error }}.{% if advice.attempts < advice.tries %} It is tried again at the next sync.{% endif %}</p>
 {{ ask("Ask now") }}
 {% else %}
-<p class="small muted mb-2" id="cv-advice-none">{% if advice.is_current %}Written once the period is over, at the first sync after it. You can ask now, from the numbers so far.{% else %}No advice was written for this period: one is written by itself only for the period that just ended.{% endif %}</p>
+<p class="small muted mb-2" id="cv-advice-none">{% if advice.other %}No advice was asked for this CV in this period. By itself the advice is written for the default CV only; for another one it is written only when you ask.{% elif advice.is_current %}Written once the period is over, at the first sync after it. You can ask now, from the numbers so far.{% else %}No advice was written for this period: one is written by itself only for the period that just ended.{% endif %}</p>
 {{ ask("Ask Claude now") }}
 {% endif %}
 {% if advice.note and advice.state != "failed" %}

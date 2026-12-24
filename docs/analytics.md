@@ -462,6 +462,8 @@ The words the vacancies of the period ask for, looked up in the text of your CV 
 
 A name is looked for as the [skills dictionary](skills.md#the-dictionary) looks for it in a vacancy, so `Postgres` in the CV counts as PostgreSQL.
 
+With **several CVs** ([cv.md](cv.md#several-cvs)) the section is about one of them: the default one, until you pick another in the row of names at its top (`/analytics?cv=<name>`). The lists and the advice by Claude under them then speak about the CV picked. The link keeps the period; the period links go back to the default CV.
+
 ### Coverage
 
 One line: how many of the **20 technologies asked most** in the period the CV names. It is the quickest reading of the section: 17 of 20 needs no work, 8 of 20 does.
@@ -509,6 +511,8 @@ Every change says **where** in the CV it belongs, **quotes** the text it is abou
 - **The version of the CV** is stored with the advice. When the file has changed since, the block says the advice is for an older version; the button asks again.
 - **Settings**: the model and the language of the [Claude settings](claude.md). The run at a sync is not counted in the daily cap and waits while the cap is reached; the button does not wait for it. Nothing is run when Claude Code is not installed or `JOB_RADAR_CLAUDE_WORKER` is off, and the block says so.
 - **Stored with it**: the model, the version of the prompt and the cost Claude Code reports, in the local database only. A run that hits the usage limit is tried again at the next sync; another failure three times in all.
+
+- **Several CVs**: the advice written by itself at the end of a period is for the **default** CV only, so a period never costs more than one run. For another CV pick it at the top of the section and press the button; its advice is stored next to the default one's and stays until you ask again. The advice says which CV it was written for, and when the default CV has been changed to another one since.
 
 The Profile page links to the latest advice from its block about the CV.
 

@@ -11,6 +11,13 @@
   </tr>
   {% endfor %}
 {% endmacro %}
+{% if cv.data %}{% set data = cv.data %}{% endif %}
+{% if cv.variants %}
+<nav class="desc-switch mb-2" id="cv-switch" aria-label="CV">
+  {% for one in cv.variants %}<a href="{{ one.href }}"{% if one.chosen %} class="active" aria-current="true"{% endif %} data-cv="{{ one.name }}">{{ one.name }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
 {% if not data.cv %}
 <p class="muted mb-0" id="cv-none">No CV to read: set <code>JOB_RADAR_CV_PATH</code> to a Markdown file in <code>.env</code> (docs/cv.md).</p>
 {% elif not data.total %}
