@@ -4,8 +4,9 @@
 of sections and the stored reports, ``totals`` what happened in a period, ``dynamics``
 the same numbers over the last periods, ``vacancies`` how far its vacancies went,
 ``sources`` the same per source, ``ignore_reasons`` why they were dropped,
-``applications`` what became of its applications and ``titles`` who is wanted, by what
-the titles of its vacancies say. See docs/analytics.md.
+``applications`` what became of its applications, ``titles`` who is wanted, by what the
+titles of its vacancies say, and ``technologies`` what their descriptions ask for;
+``trends`` is the rule of a rising and a falling share. See docs/analytics.md.
 
 Usage:
     import job_radar.analytics as analytics

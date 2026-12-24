@@ -131,6 +131,16 @@ def test_load_counts_the_current_period_live(session):
     assert stored(session) == []
 
 
+def test_load_as_the_period_before_leaves_out_what_compares_itself(session):
+    own = {section.key for section in analytics_reports.SECTIONS if section.own_trend}
+    assert own == {"titles", "technologies"}
+    every = {section.key for section in analytics_reports.SECTIONS}
+
+    report = analytics_reports.load(session, LAST_WEEK, now=NOW, tz=dt.UTC, before=True)
+    assert set(report.data) == every - own
+    assert set(analytics_reports.load(session, LAST_WEEK, now=NOW, tz=dt.UTC).data) == every
+
+
 def test_load_counts_a_finished_period_live_when_nothing_is_stored(session):
     vacancy(session, dt.datetime(2026, 12, 15, 10, tzinfo=dt.UTC))
     report = analytics_reports.load(session, LAST_WEEK, now=NOW, tz=dt.UTC)

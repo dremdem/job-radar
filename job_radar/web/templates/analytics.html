@@ -26,7 +26,7 @@
   {% for section in sections %}
   <section class="panel-card" id="section-{{ section.key }}">
     <h2 class="section-title">{{ section.title }}{% if section.live and not section.composed and report.stored %} <span class="section-live">· counted from the data as it is now</span>{% endif %}</h2>
-    {% with data = report.data[section.key], before = previous.data[section.key] %}
+    {% with data = report.data[section.key], before = previous.data.get(section.key) %}
     {% include "_analytics_" ~ section.key ~ ".html" %}
     {% endwith %}
   </section>

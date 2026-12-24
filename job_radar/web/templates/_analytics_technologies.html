@@ -1,0 +1,91 @@
+{# Technologies: what the descriptions of the period ask for (docs/analytics.md#technologies).
+   `technologies` holds everything drawn here: its `data` is the section counted for the
+   chosen role, `top` and `categories` are the rows with their bars. #}
+{% set tech = technologies.data %}
+{% macro mark(row) %}{% if row.rising %} <span class="titles-rising" title="Rising: its share is at least {{ technologies.factor }} times the average of the periods before ({{ row.share_average }}%)">▲</span>{% elif row.falling %} <span class="tech-falling" title="Falling: its share is at most the average of the periods before ({{ row.share_average }}%) divided by {{ technologies.factor }}">▼</span>{% endif %}{% endmacro %}
+{% macro href(name, extra="") %}{{ technologies.href }}&amp;technology={{ name | urlencode }}{{ technologies.role_query }}{{ extra }}{% endmacro %}
+{% macro number(row, column, extra="") %}{% if row[column] %}<a href="{{ href(row.name, extra) }}" data-column="{{ column }}">{{ row[column] }}</a>{% else %}<span class="muted" data-column="{{ column }}">0</span>{% endif %}{% endmacro %}
+{% macro table(rows, id="", ranked=true) %}
+<div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table reasons-table"{% if id %} id="{{ id }}"{% endif %}>
+  <thead><tr>
+    {% if ranked %}<th class="text-end" title="The place among the technologies of the period">#</th>{% endif %}<th>Technology</th><th class="reasons-bar-cell"></th><th class="text-end">Vacancies</th><th class="text-end" title="Of the vacancies with a description">Share</th>
+    <th class="text-end" title="A requirement">Required</th><th class="text-end" title="A nice-to-have">Nice</th><th class="text-end" title="Share in the period before">Before</th><th>In profile</th>
+  </tr></thead>
+  <tbody>
+  {% for row in rows %}
+  <tr data-technology="{{ row.name }}">
+    {% if ranked %}<td class="text-end muted"{% if row.rank_before %} title="Place {{ row.rank_before }} in the period before"{% endif %}>{{ row.rank if row.rank else "" }}</td>{% endif %}
+    <td>{{ row.name }}{{ mark(row) }}</td>
+    <td class="reasons-bar-cell"><div class="reasons-bar" style="width: {{ row.width }}%" title="{{ row.name }}: {{ row.count }}"></div></td>
+    <td class="text-end">{{ number(row, "count") }}</td>
+    <td class="text-end"><span data-column="share">{{ row.share }}%</span></td>
+    <td class="text-end">{{ number(row, "required", "&requirement=required") }}</td>
+    <td class="text-end">{{ number(row, "nice", "&requirement=nice_to_have") }}</td>
+    <td class="text-end muted">{% if row.share_before is none %}—{% else %}{{ row.share_before }}%{% endif %}</td>
+    <td><span class="pill pill-{{ row.level }}">{{ "not listed" if row.level == "unknown" else row.level }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+{% if tech.roles %}
+<nav class="desc-switch tech-roles mb-2" id="technologies-roles" aria-label="Role">
+  <a href="{{ technologies.roles_href }}#section-technologies"{% if not tech.role %} class="active" aria-current="true"{% endif %}>All roles</a>
+  {% for role in tech.roles %}
+  <a href="{{ technologies.roles_href }}&amp;role={{ role.key }}#section-technologies"{% if role.key == tech.role %} class="active" aria-current="true"{% endif %}>{{ role.label }} <span class="muted">{{ role.count }}</span></a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% if tech.total %}
+<p class="small muted mb-2"><span data-technologies="total">{{ tech.total }}</span> of the <span data-technologies="arrived">{{ tech.arrived }}</span> vacanc{{ "y" if tech.arrived == 1 else "ies" }} that arrived in the period ha{{ "s" if tech.total == 1 else "ve" }} a description that was read, auto-ignored ones included; every share is a share of these. Each vacancy counts once, by its latest description. A number is a link to the vacancies behind it.</p>
+{% if tech.new_in_top %}
+<p class="mb-2" id="technologies-new"><b>New in the top {{ technologies.top_size }}:</b> {{ tech.new_in_top | join(", ") }}.</p>
+{% endif %}
+{{ table(technologies.top, "technologies-top") }}
+<h3 class="chart-title">Rising and falling</h3>
+{% if not tech.compared %}
+<p class="small muted mb-0" id="technologies-trend-none">Nothing to compare with yet: no vacancy with a description arrived in the periods before.</p>
+{% else %}
+<p class="small muted mb-2">Against the average share over the {{ tech.compared }} period{{ "" if tech.compared == 1 else "s" }} before: rising is at least {{ technologies.factor }} times the average on at least {{ technologies.minimum }} vacancies, falling is at most the average divided by {{ technologies.factor }}, for a technology that would stand on at least {{ technologies.minimum }} vacancies at its average.</p>
+<div class="titles-pair">
+  {% for id, heading, sign, rows in [("technologies-rising", "Rising", "▲", tech.rising), ("technologies-falling", "Falling", "▼", tech.falling)] %}
+  <div>
+    {% if rows %}
+    <ul class="titles-words" id="{{ id }}">
+      {% for row in rows %}<li data-technology="{{ row.name }}"><span class="{{ 'titles-rising' if sign == '▲' else 'tech-falling' }}">{{ sign }}</span> <b>{{ row.name }}</b> <span class="text-nowrap">{{ row.count }} · {{ row.share }}%</span> <span class="muted text-nowrap">was {{ row.share_average }}%</span></li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="small muted mb-0" id="{{ id }}-none">{{ heading }}: nothing moved that much.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+<h3 class="chart-title">Named together</h3>
+{% if tech.pairs %}
+<div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table tech-pairs" id="technologies-pairs">
+  <thead><tr><th>Pair</th><th class="text-end">Vacancies</th><th class="text-end">Share</th></tr></thead>
+  <tbody>
+  {% for pair in tech.pairs %}
+  <tr><td>{{ pair.a }} + {{ pair.b }}</td><td class="text-end"><a href="{{ href(pair.a, '&with=' ~ (pair.b | urlencode)) }}">{{ pair.count }}</a></td><td class="text-end">{{ pair.share }}%</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="small muted mb-0" id="technologies-pairs-none">No two technologies are named together in at least {{ technologies.pair_min }} descriptions, apart from the ones more than half of the descriptions name.</p>
+{% endif %}
+<h3 class="chart-title">By category</h3>
+{% for category in technologies.categories %}
+{% if not category.technology and (loop.first or loop.previtem.technology) %}
+<p class="small muted mt-3 mb-1">Not technologies: named in the descriptions too, and kept out of the top, the trends and the pairs.</p>
+{% endif %}
+<details class="tech-category" data-category="{{ category.key }}">
+  <summary><b>{{ category.label }}</b> <span class="muted">{{ category.rows | length }} · {% for row in category.rows[:technologies.named] %}{{ row.name }} {{ row.share }}%{{ ", " if not loop.last }}{% endfor %}{% if category.rows | length > technologies.named %}, …{% endif %}</span></summary>
+  {{ table(category.rows, ranked=category.technology) }}
+</details>
+{% endfor %}
+{% elif tech.arrived %}
+<p class="muted mb-0" id="technologies-none">None of the {{ tech.arrived }} vacanc{{ "y" if tech.arrived == 1 else "ies" }} that arrived in this period has a description that was read yet. Descriptions are read at the Skills step of a sync, or by <code>job-radar skills backfill</code>.</p>
+{% else %}
+<p class="muted mb-0">No vacancy arrived in this period.</p>
+{% endif %}
