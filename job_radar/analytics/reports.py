@@ -23,6 +23,7 @@ import sqlalchemy.exc as sa_exc
 import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.applications as analytics_applications
+import job_radar.analytics.calibration as analytics_calibration
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.learning as analytics_learning
@@ -62,9 +63,10 @@ class Section:
     # A live section put together from the stored reports of other sections: on a stored
     # report the page does not mark it as counted from the data as it is now.
     composed: bool = False
-    # Compares itself with the periods before: the page does not need it counted once
-    # more for the period before (``load`` with ``before=True`` leaves it out).
-    own_trend: bool = False
+    # Needs no period before next to it: it compares itself with the periods before, or
+    # counts over all of them. The page does not count it once more for the period before
+    # (``load`` with ``before=True`` leaves it out).
+    self_contained: bool = False
 
     def current(self, row: models.AnalyticsReport | None) -> bool:
         """Whether this stored row holds what the section counts now."""
@@ -80,15 +82,23 @@ SECTIONS: list[Section] = [
     Section("sources", "Sources", analytics_sources.build, live=True),
     Section("ignore_reasons", "Ignore reasons", analytics_ignore_reasons.build, live=True),
     Section("applications", "Applications of the period", analytics_applications.build, live=True),
+    # every application up to the period's end: did the numbers of the queue say it?
+    Section(
+        "calibration",
+        "Do the scores predict the answer",
+        analytics_calibration.build,
+        live=True,
+        self_contained=True,
+    ),
     # the market after the search: every vacancy that arrived, by what its title says
-    Section("titles", "Who is wanted", analytics_titles.build, live=True, own_trend=True),
+    Section("titles", "Who is wanted", analytics_titles.build, live=True, self_contained=True),
     # and by what its description asks for
     Section(
         "technologies",
         "Technologies",
         analytics_technologies.build,
         live=True,
-        own_trend=True,
+        self_contained=True,
     ),
     # and what of it the profile lacks, ranked
     Section("learning", "What to learn", analytics_learning.build, live=True),
@@ -217,8 +227,8 @@ def load(
     """The stored report of a finished period, or a live count when there is none or the
     period is not over. A live section, and a section missing from a stored report or
     stored by an older version of the section, is counted now. ``before`` says the report
-    is wanted as the period before of the one shown: the sections that compare themselves
-    with the periods before (``own_trend``) are not in it."""
+    is wanted as the period before of the one shown: the sections that need no period
+    before (``self_contained``) are not in it."""
     rows = _rows(session, period) if period.finished(now, tz) else {}
     by_key = {section.key: section for section in SECTIONS}
     rows = {key: row for key, row in rows.items() if key in by_key and by_key[key].current(row)}
@@ -227,7 +237,7 @@ def load(
         if section.key in rows
         else section.build(session, period, tz)
         for section in SECTIONS
-        if not (before and section.own_trend)
+        if not (before and section.self_contained)
     }
     if not rows:
         return Report(period, data)

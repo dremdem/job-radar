@@ -147,4 +147,4 @@ def test_the_section_is_live_and_comes_after_the_technologies():
     keys = [section.key for section in analytics_reports.SECTIONS]
     assert keys.index("learning") == keys.index("technologies") + 1
     section = analytics_reports.SECTIONS[keys.index("learning")]
-    assert section.live and not section.own_trend and section.title == "What to learn"
+    assert section.live and not section.self_contained and section.title == "What to learn"

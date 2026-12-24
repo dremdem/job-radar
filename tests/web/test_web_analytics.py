@@ -962,3 +962,42 @@ def test_learning_section_says_when_there_is_no_conclusion(client, session):
     block = client.get(finished).text.split('id="learning-advice"')[1].split("</section>")[0]
     assert "no answer in 600 s" in block and "2 of 3" in block
     assert "tried again at the next sync" in block
+
+
+def test_calibration_section_without_applications(client):
+    section = client.get("/analytics").text.split('id="section-calibration"')[1]
+    assert "Do the scores predict the answer" in section
+    assert 'id="calibration-none"' in section
+
+
+def test_calibration_section_shows_bands_and_a_reading(client, session):
+    sent = dt.datetime.now(dt.UTC) - dt.timedelta(days=30)
+    for n in range(12):
+        company = dedup.get_or_create_company(session, f"Company {n}")
+        one = models.Opportunity(title="Backend Engineer", company=company, score=8.5)
+        session.add(one)
+        session.flush()
+        session.add(models.Application(company=company, applied_at=sent, opportunity_id=one.id))
+        if n < 3:
+            session.add(
+                models.Rejection(
+                    company=company,
+                    source=models.RejectionSource.MANUAL,
+                    rejected_at=sent + dt.timedelta(days=1),
+                )
+            )
+    session.commit()
+
+    section = client.get("/analytics").text.split('id="section-calibration"')[1]
+    section = section.split("</section>")[0]
+    assert '<span data-calibration="sent">12</span> applications' in section
+    score = section.split('data-measure="score"')[1].split("</table>")[0]
+    top = score.split('data-band="top"')[1].split("</tr>")[0]
+    assert '<td class="text-end">12</td>' in top
+    assert 'data-column="answered">25.0%</span>' in top
+    # a band without applications has no share
+    assert "Not enough data" in score.split('data-band="low"')[1].split("</tr>")[0]
+    reading = section.split('data-reading="score"')[1].split("</p>")[0]
+    assert "fewer than two bands have 10 applications" in reading
+    # nothing was analysed by Claude
+    assert "0 with it" in section.split('data-measure="match"')[1].split("</h3>")[0]
