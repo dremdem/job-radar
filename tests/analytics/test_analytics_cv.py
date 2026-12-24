@@ -5,13 +5,14 @@ of the CV lacks, Claude's keywords, and what the CV names that the period hardly
 
 import datetime as dt
 
+import mention_fakes
+
 import job_radar.analytics.cv as analytics_cv
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.models as models
 import job_radar.profile.cv as profile_cv
 import job_radar.profile.stack as profile_stack
-import tests.helpers.mention_fakes as mention_fakes
 
 WEEK = analytics_periods.Period(dt.date(2026, 12, 7), dt.date(2026, 12, 14))
 TEXT = "# Alex\n\nPython developer: FastAPI, Postgres and Docker. Some COBOL long ago.\n"
