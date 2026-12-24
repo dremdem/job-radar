@@ -1,0 +1,15 @@
+{# How far the vacancies that arrived in the period went (docs/analytics.md#vacancies-of-the-period).
+   `data` is this period, `before` the one before; `vacancies` holds the funnel and the links. #}
+{% if data.arrived %}
+{{ charts.funnel(vacancies.funnel, "From arrived to applied") }}
+{% endif %}
+<div class="stat-grid stat-grid-auto">
+  {% for key, label, href in vacancies.outside %}
+  <div class="stat">
+    <div class="stat-label">{{ label }}</div>
+    <div class="stat-value" data-vacancies="{{ key }}">{% if data[key] %}<a href="{{ href }}">{{ data[key] }}</a>{% else %}0{% endif %}</div>
+    <div class="stat-note">{{ before[key] }} in the period before</div>
+  </div>
+  {% endfor %}
+</div>
+<p class="small muted mt-2 mb-0">Every stage is a part of the one above it. A vacancy is counted by where it stands now, whenever you decided, so these numbers move while you work through the queue. Click a number to see the vacancies behind it.</p>

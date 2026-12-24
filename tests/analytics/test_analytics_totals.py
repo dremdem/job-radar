@@ -1,5 +1,6 @@
 """Tests for job_radar.analytics.totals: what counts as a new vacancy, a decision, an
-application and a rejection of a period, and the count per day (docs/analytics.md#totals).
+application, a first answer, a first interview step and a rejection of a period, and the
+count per day (docs/analytics.md#totals).
 """
 
 import datetime as dt
@@ -30,7 +31,10 @@ def test_an_empty_period_is_all_zeros(session):
     assert {key: data[key] for key in analytics_totals.NUMBERS} == {
         "new": 0,
         "decisions": 0,
+        "interested": 0,
         "applications": 0,
+        "answers": 0,
+        "interviews": 0,
         "rejections": 0,
     }
     assert data["new_by_day"] == [[f"2026-12-{n}", 0] for n in range(14, 21)]
@@ -115,3 +119,93 @@ def test_rejections_count_by_rejected_at(session):
             )
         )
     assert analytics_totals.build(session, WEEK, dt.UTC)["rejections"] == 2
+
+
+def test_interested_counts_the_decisions_that_marked_a_vacancy_interested(session):
+    opportunity = vacancy(session, "2026-12-01T10:00:00")
+
+    def decision(to: models.OpportunityState, created: str, undone: bool = False) -> None:
+        session.add(
+            models.UserAction(
+                opportunity_id=opportunity.id,
+                from_state=models.OpportunityState.NEW,
+                to_state=to,
+                created_at=at(created),
+                undone_at=at(created) if undone else None,
+            )
+        )
+
+    decision(models.OpportunityState.INTERESTED, "2026-12-15T10:00:00")
+    decision(models.OpportunityState.INTERESTED, "2026-12-16T10:00:00", undone=True)
+    decision(models.OpportunityState.IGNORE, "2026-12-16T11:00:00")
+    decision(models.OpportunityState.INTERESTED, "2026-12-21T00:00:00")
+    session.commit()
+    data = analytics_totals.build(session, WEEK, dt.UTC)
+    assert (data["decisions"], data["interested"]) == (2, 1)
+
+
+def application(session, company: str, when: str, **extra) -> None:
+    session.add(
+        models.Application(
+            company=dedup.get_or_create_company(session, company), applied_at=at(when), **extra
+        )
+    )
+
+
+def event(session, company: str, kind: str, when: str) -> None:
+    session.add(
+        models.CompanyEvent(
+            company_id=dedup.get_or_create_company(session, company).id, kind=kind, at=at(when)
+        )
+    )
+
+
+def test_first_answers_and_interview_steps_are_dated_by_the_answer(session):
+    # applied weeks ago, the first answer and the first interview step come this week
+    application(session, "Acme", "2026-11-20T10:00:00")
+    event(session, "Acme", "recruiter_outreach", "2026-12-14T09:00:00")
+    event(session, "Acme", "interview", "2026-12-18T09:00:00")
+    # a second interview step of the same application is not a first one
+    event(session, "Acme", "test_task", "2026-12-19T09:00:00")
+    # answered last week, the interview is this week: one interview step, no first answer
+    application(session, "Globex", "2026-12-01T10:00:00")
+    event(session, "Globex", "recruiter_outreach", "2026-12-10T09:00:00")
+    event(session, "Globex", "call", "2026-12-15T09:00:00")
+    # applied and rejected this week
+    application(session, "Initech", "2026-12-15T10:00:00")
+    session.add(
+        models.Rejection(
+            company=dedup.get_or_create_company(session, "Initech"),
+            source=models.RejectionSource.MANUAL,
+            rejected_at=at("2026-12-17T10:00:00"),
+        )
+    )
+    # the first answer comes after the week
+    application(session, "Hooli", "2026-12-16T10:00:00")
+    event(session, "Hooli", "interview", "2026-12-22T09:00:00")
+    # an event of a company with no application answers nothing
+    event(session, "Umbrella", "interview", "2026-12-16T09:00:00")
+    # a suggested application is not an application yet
+    application(session, "Wonka", "2026-12-14T10:00:00", review=models.ApplicationReview.SUGGESTED)
+    event(session, "Wonka", "interview", "2026-12-16T09:00:00")
+    session.commit()
+    data = analytics_totals.build(session, WEEK, dt.UTC)
+    assert (data["answers"], data["interviews"], data["rejections"]) == (2, 2, 1)
+
+
+def test_log_start_is_the_local_day_of_the_first_decision(session):
+    assert analytics_totals.log_start(session, dt.UTC) is None
+    opportunity = vacancy(session, "2026-11-01T10:00:00")
+    for created in ("2026-11-19T20:00:00", "2026-12-01T10:00:00"):
+        session.add(
+            models.UserAction(
+                opportunity_id=opportunity.id,
+                from_state=models.OpportunityState.NEW,
+                to_state=models.OpportunityState.IGNORE,
+                created_at=at(created),
+            )
+        )
+    session.commit()
+    assert analytics_totals.log_start(session, dt.UTC) == dt.date(2026, 11, 19)
+    bangkok = dt.timezone(dt.timedelta(hours=7))
+    assert analytics_totals.log_start(session, bangkok) == dt.date(2026, 11, 20)
