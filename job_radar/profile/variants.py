@@ -152,6 +152,18 @@ def tagged(variants: list[Variant], marks: Marks, role: str) -> list[Variant]:
     return [variant for variant in variants if role in marks.roles.get(variant.name, ())]
 
 
+def picked(
+    session: sa_orm.Session, name: str | None = None, paths: Paths | None = None
+) -> tuple[Variant | None, bool]:
+    """The variant a reader asked for by its name, and whether it is the default one.
+    Without a name, or with one no file has, the default variant; ``None`` without a
+    CV."""
+    variants = found(paths)
+    fallback = default(variants, load_marks(session))
+    chosen = named(variants, name) or fallback
+    return chosen, chosen is fallback
+
+
 def in_effect(session: sa_orm.Session, paths: Paths | None = None) -> profile_cv.Cv | None:
     """The file of the default variant as it is now; ``None`` without a CV."""
     chosen = default(found(paths), load_marks(session))

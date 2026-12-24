@@ -13,6 +13,7 @@ import pytest
 import sqlalchemy as sa
 
 import job_radar.ai.claude.runner as claude_runner
+import job_radar.analytics.cv_advice as analytics_cv_advice
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
@@ -21,6 +22,7 @@ import job_radar.dedup as dedup
 import job_radar.demo as jr_demo
 import job_radar.models as models
 import job_radar.profile.cv as profile_cv
+import job_radar.profile.variants as profile_variants
 import job_radar.web.app as web_app
 import job_radar.web.routes.analytics as routes_analytics
 
@@ -1137,6 +1139,7 @@ def asking(engine, database_url, tmp_path):
         capture_debug_dir=tmp_path / "debug",
         profile=tmp_path / "profile.yaml",
         cv_path=tmp_path / "cv.md",
+        cv_dir=tmp_path / "cvs",
     )
     app = web_app.create_app(settings, start_worker=False, claude_runner=runner)
     with fastapi_testclient.TestClient(app) as client:
@@ -1250,3 +1253,149 @@ def test_cv_advice_says_when_claude_is_switched_off(engine, database_url, tmp_pa
     with fastapi_testclient.TestClient(app) as client:
         block = advice_block(client.get("/analytics").text)
     assert 'id="cv-advice-ask"' not in block and "switched off" in block
+
+
+BACKEND_CV = "# Alex\n\nBackend developer: Python, FastAPI and Redis.\n"
+DATA_CV = "# Alex\n\nData engineer: Airflow and Spark.\n"
+
+
+def two_cvs(cv_dir) -> None:
+    (cv_dir / "backend.md").write_text(BACKEND_CV)
+    (cv_dir / "data.md").write_text(DATA_CV)
+
+
+def cv_switch(page: str) -> list[tuple[str, bool]]:
+    """The row of CV names of the section: each name with whether it is the chosen one."""
+    found = re.search(r'<nav class="desc-switch mb-2" id="cv-switch".*?</nav>', page, re.S)
+    if found is None:
+        return []
+    return [
+        (name, 'class="active"' in link)
+        for link, name in re.findall(r'(<a [^>]*data-cv="([^"]*)"[^>]*>)', found[0])
+    ]
+
+
+def test_one_cv_has_no_row_of_names(client, session, cv_path):
+    cv_path.write_text(CV)
+    asked(session)
+    page = client.get("/analytics").text
+    assert cv_switch(page) == [] and 'id="cv-advice-cv"' not in page
+
+
+def test_the_cv_section_is_about_the_cv_picked(client, session, cv_dir):
+    two_cvs(cv_dir)
+    asked(session)
+    page = client.get("/analytics").text
+    assert cv_switch(page) == [("backend", True), ("data", False)]
+    section = page.split('id="section-cv"')[1].split("</section>")[0]
+    # the default one names Redis and Python: neither is missing
+    assert 'data-technology="Redis"' not in section
+    start = analytics_periods.current("week").start.isoformat()
+    assert f'href="/analytics?period={start}&amp;cv=data#section-cv"' in section
+    assert re.search(r'id="cv-advice-cv">[^<]*backend<', section)
+
+    picked = client.get("/analytics?cv=data").text
+    assert cv_switch(picked) == [("backend", False), ("data", True)]
+    section = picked.split('id="section-cv"')[1].split("</section>")[0]
+    # the data CV names none of what the three vacancies ask for
+    assert 'data-technology="Redis"' in section and 'data-technology="Python"' in section
+    assert re.search(r'id="cv-advice-cv">[^<]*data<', section)
+    assert "written only when you ask" in section
+    # a name no file has: the default one
+    assert cv_switch(client.get("/analytics?cv=nope").text) == [("backend", True), ("data", False)]
+
+
+def test_cv_advice_is_asked_and_kept_per_cv(asking, session, cv_dir, profile_path):
+    client, runner = asking
+    runner.gate.set()
+    two_cvs(cv_dir)
+    profile_path.write_text("known: [Python, Redis]\n")
+    asked(session)
+    answer = {
+        "summary": "The data CV does not name Redis.",
+        "changes": [dict(CV_ADVICE["changes"][0])],
+    }
+    runner.replies.append(claude_runner.Reply("", answer, None, None))
+    start = analytics_periods.current("week").start.isoformat()
+
+    block = advice_block(client.get("/analytics?cv=data").text)
+    assert '<input type="hidden" name="cv" value="data">' in block
+    client.post("/analytics/cv/advice", data={"period": "", "cv": "data"})
+    client.app.state.advice_job.wait(5)
+    # Claude read the CV picked, not the default one
+    assert DATA_CV.strip() in runner.calls[0]["prompt"]
+    assert BACKEND_CV.strip() not in runner.calls[0]["prompt"]
+
+    done = client.get(f"/analytics/cv/advice?period={start}&cv=data").text
+    assert 'data-state="done"' in done and "The data CV does not name Redis." in done
+    assert 'id="cv-advice-written-for"' not in done
+    assert "The data CV" in advice_block(client.get("/analytics?cv=data").text)
+    # the default CV has no advice of its own yet, and the Profile page links to none
+    default = advice_block(client.get("/analytics").text)
+    assert 'data-state="none"' in default and "The data CV" not in default
+    assert '<input type="hidden" name="cv"' not in default
+    assert 'id="cv-advice-link"' not in client.get("/profile").text
+
+    # the default one is asked on its own and both are kept
+    runner.replies.append(claude_runner.Reply("", CV_ADVICE | {"summary": "Backend."}, None, None))
+    client.post("/analytics/cv/advice", data={"period": ""})
+    client.app.state.advice_job.wait(5)
+    assert BACKEND_CV.strip() in runner.calls[1]["prompt"]
+    assert "Backend." in advice_block(client.get("/analytics").text)
+    assert "The data CV" in advice_block(client.get("/analytics?cv=data").text)
+    kinds = sorted(
+        row.kind
+        for row in session.query(models.AnalyticsReport)
+        if row.kind.startswith("cv_advice")
+    )
+    assert kinds == ["cv_advice", analytics_cv_advice.kind_of("data")]
+    assert all(len(kind) <= 32 for kind in kinds)
+
+
+def test_a_run_for_one_cv_is_not_shown_as_running_for_another(asking, session, cv_dir):
+    client, runner = asking
+    two_cvs(cv_dir)
+    asked(session)
+    runner.replies.append(claude_runner.ClaudeError("Claude usage limit reached"))
+    pressed = client.post("/analytics/cv/advice", data={"period": "", "cv": "data"}).text
+    assert 'data-state="running"' in pressed and "&amp;cv=data" in pressed
+    assert 'data-state="running"' not in advice_block(client.get("/analytics").text)
+    runner.gate.set()
+    client.app.state.advice_job.wait(5)
+    # what the run said belongs to the CV it was for
+    assert 'id="cv-advice-note"' in advice_block(client.get("/analytics?cv=data").text)
+    assert 'id="cv-advice-note"' not in advice_block(client.get("/analytics").text)
+
+
+def test_cv_advice_says_when_it_was_written_for_another_default(asking, session, cv_dir):
+    client, runner = asking
+    runner.gate.set()
+    two_cvs(cv_dir)
+    asked(session)
+    runner.replies.append(
+        claude_runner.Reply(
+            "",
+            CV_ADVICE
+            | {
+                "changes": [
+                    {
+                        "kind": "reword",
+                        "where": "",
+                        "quote": "Backend developer",
+                        "advice": "x",
+                        "reason": "",
+                    }
+                ]
+            },
+            None,
+            None,
+        )
+    )
+    client.post("/analytics/cv/advice", data={"period": ""})
+    client.app.state.advice_job.wait(5)
+    assert 'id="cv-advice-written-for"' not in advice_block(client.get("/analytics").text)
+    # another CV becomes the default one: the stored advice is still about the first
+    profile_variants.save_marks(session, profile_variants.Marks(default="data"))
+    block = advice_block(client.get("/analytics").text)
+    assert "<b>backend</b>" in block.split('id="cv-advice-written-for"')[1].split("</p>")[0]
+    assert 'id="cv-advice-stale"' in block

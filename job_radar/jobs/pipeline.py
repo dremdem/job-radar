@@ -678,8 +678,9 @@ def write_cv_advice(
     (docs/analytics.md#the-advice-by-claude). Nothing is asked when Claude is off or not
     installed, without a CV, when the advice is written, or while the daily cap is
     reached."""
-    cv = profile_variants.current(session, settings)
-    if not settings.claude_worker or cv is None or analytics_cv_advice.due(session) is None:
+    # of several CVs the default one only: a period costs one run
+    chosen, _ = profile_variants.picked(session, paths=profile_variants.Paths.of(settings))
+    if not settings.claude_worker or chosen is None or analytics_cv_advice.due(session) is None:
         return
     runner = runner or claude_cli(settings)
     if runner is None:
@@ -691,10 +692,11 @@ def write_cv_advice(
     outcome = analytics_cv_advice.write(
         session,
         runner,
-        cv=cv,
+        cv=chosen.cv,
         model=claude.model,
         language=claude.language,
         profile=profile_stack.load_profile(settings.profile),
+        variant=chosen.name,
     )
     label = outcome.period.label if outcome.period else ""
     if outcome.state == analytics_advice.DONE:
@@ -710,18 +712,24 @@ def cv_advice_now(
     settings: config.Settings,
     runner: claude_runner.Runner,
     period: analytics_periods.Period,
+    name: str | None = None,
 ) -> analytics_advice.Outcome:
     """Ask Claude for the advice on the CV as it is now, for one period: the button of
-    the Analytics page. The user asked, so it does not wait for the daily cap."""
+    the Analytics page. The user asked, so it does not wait for the daily cap. ``name``
+    picks one of several CVs; without it, the default one."""
     claude = claude_analysis.load_claude_settings(session)
+    paths = profile_variants.Paths.of(settings)
+    chosen, is_default = profile_variants.picked(session, name, paths)
     return analytics_cv_advice.write(
         session,
         runner,
-        cv=profile_variants.current(session, settings),
+        cv=chosen.cv if chosen is not None else None,
         model=claude.model,
         language=claude.language,
         profile=profile_stack.load_profile(settings.profile),
         period=period,
+        variant=chosen.name if chosen is not None else None,
+        other=not is_default,
     )
 
 

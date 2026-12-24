@@ -209,7 +209,7 @@ What one analytics section counted for one finished period (`analytics_reports`)
 | Column | Notes |
 |---|---|
 | `period_start`, `period_end` | The first day of the period and the first day after it, as dates of the machine's local zone |
-| `kind` | The section's key, e.g. `totals` |
+| `kind` | The section's key, e.g. `totals`. Claude's texts are rows too: `advice`, `cv_advice`, and `cv_advice:<hash of the name>` for the advice asked for a CV that is not the default one ([analytics.md](analytics.md#the-advice-by-claude)) |
 | `data` | JSON: the section's numbers |
 | `built_at` | UTC; when it was counted. Later than the period's end for a report built on an old database or with `--rebuild` |
 

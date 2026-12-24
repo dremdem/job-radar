@@ -12,7 +12,9 @@ facts. The answer is stored as a row of ``analytics_reports`` with the kind
 ``cv_advice``, next to the version of the CV, the model, the version of the prompt and
 the cost; a failure is stored too and tried again at the next call, ``ATTEMPTS`` times
 in all. An advice written while its period is still running is ``partial`` and is
-written again once the period is over. ``load`` reads the stored row of a period,
+written again once the period is over. With several CVs the advice written by itself is
+for the default one; one asked for another CV is a row of its own (``kind_of``), and
+every row names the CV it was written for. ``load`` reads the stored row of a period,
 ``latest`` the newest written one. See docs/analytics.md#the-advice-by-claude.
 
 Usage:
@@ -21,6 +23,7 @@ Usage:
 
 import collections
 import datetime as dt
+import hashlib
 import json
 import re
 import typing as t
@@ -260,15 +263,26 @@ def prompt(numbers: dict[str, t.Any], cv: str) -> str:
     )
 
 
+def kind_of(other: str | None = None) -> str:
+    """The ``kind`` of the stored rows of a CV: ``cv_advice`` for the default one
+    (``None``), and for another one that with a short hash of its name, which fits the
+    column whatever the file is called. The name itself is in the row."""
+    if other is None:
+        return KIND
+    return f"{KIND}:{hashlib.sha256(other.encode()).hexdigest()[:12]}"
+
+
 def load(
-    session: sa_orm.Session, period: analytics_periods.Period
+    session: sa_orm.Session, period: analytics_periods.Period, other: str | None = None
 ) -> models.AnalyticsReport | None:
-    """The stored advice of a period, done or failed; ``None`` when none was tried."""
+    """The stored advice of a period, done or failed; ``None`` when none was tried.
+    ``other``: the name of a CV that is not the default one, for the advice asked for
+    it."""
     return session.scalar(
         sa.select(models.AnalyticsReport).where(
             models.AnalyticsReport.period_start == period.start,
             models.AnalyticsReport.period_end == period.end,
-            models.AnalyticsReport.kind == KIND,
+            models.AnalyticsReport.kind == kind_of(other),
         )
     )
 
@@ -337,12 +351,16 @@ def write(
     tz: dt.tzinfo | None = None,
     profile: profile_stack.Profile | None = None,
     period: analytics_periods.Period | None = None,
+    variant: str | None = None,
+    other: bool = False,
 ) -> analytics_advice.Outcome:
     """Ask Claude for the advice on the CV and store the answer, or the failure. Without
     ``period``: for the period that just ended, one try per call, and nothing is asked
     when nothing is due. With one (on demand): for that period, whatever is stored; a
     failure then leaves a written advice as it was. Nothing is asked without a CV or
-    when the period has no description to compare it with."""
+    when the period has no description to compare it with. ``variant`` is the name of
+    the CV, stored with the answer; ``other`` says it is not the default one, so the
+    answer is stored apart from the default one's (on demand only)."""
     on_demand = period is not None
     period = period or due(session, now=now, tz=tz)
     if period is None:
@@ -355,8 +373,9 @@ def write(
         return analytics_advice.Outcome(period, NOTHING, "nothing to compare the CV with")
     length = analytics_periods.load_length(session)
     partial = period == analytics_periods.current(length, now, tz)
-    row = load(session, period) or models.AnalyticsReport(
-        period_start=period.start, period_end=period.end, kind=KIND, data={}
+    apart = variant if other and on_demand else None
+    row = load(session, period, apart) or models.AnalyticsReport(
+        period_start=period.start, period_end=period.end, kind=kind_of(apart), data={}
     )
     written = row.data.get("state") == DONE
     attempts = 1 if on_demand or written else row.data.get("attempts", 0) + 1
@@ -373,7 +392,12 @@ def write(
         if claude_runner.is_usage_limit(detail):
             return analytics_advice.Outcome(period, WAITING, detail)
         if not (on_demand and written):
-            row.data = {"state": FAILED, "error": detail, "attempts": attempts}
+            row.data = {
+                "state": FAILED,
+                "error": detail,
+                "attempts": attempts,
+                "cv_variant": variant,
+            }
             row.built_at = dt.datetime.now(dt.UTC)
             session.add(row)
             session.commit()
@@ -381,6 +405,7 @@ def write(
     row.data = result | {
         "state": DONE,
         "cv_digest": cv.digest,
+        "cv_variant": variant,
         "partial": partial,
         "model": model,
         "language": language,

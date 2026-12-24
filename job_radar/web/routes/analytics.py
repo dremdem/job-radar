@@ -24,6 +24,7 @@ import collections.abc as cabc
 import dataclasses
 import datetime as dt
 import typing as t
+import urllib.parse as urllib_parse
 
 import fastapi
 import fastapi.responses as fastapi_responses
@@ -83,6 +84,16 @@ class PickerItem:
 
     period: analytics_periods.Period
     current: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class CvLink:
+    """One CV in the row of names of the CV section; ``chosen`` marks the one the
+    section is about."""
+
+    name: str
+    href: str
+    chosen: bool
 
 
 def day_points(
@@ -493,25 +504,57 @@ def claude_runner(request: fastapi.Request) -> jr_claude_runner.Runner | None:
     return request.app.state.claude_runner or jobs_pipeline.claude_cli(settings)
 
 
+class CvChoice(t.NamedTuple):
+    """The CV the two CV blocks of the page are about: the one picked with ``?cv=``,
+    else the default one; and what there is to pick from."""
+
+    variant: profile_variants.Variant | None
+    is_default: bool
+    names: list[str]
+
+    @property
+    def other(self) -> str | None:
+        """The name of the CV when it is not the default one: what its advice is
+        stored and run under."""
+        return self.variant.name if self.variant is not None and not self.is_default else None
+
+    def job_key(self, period: analytics_periods.Period) -> tuple[dt.date, str | None]:
+        return period.start, self.other
+
+
+def cv_choice(request: fastapi.Request, session: sa_orm.Session, name: str = "") -> CvChoice:
+    paths = profile_variants.Paths.of(request.app.state.settings)
+    variant, is_default = profile_variants.picked(session, name or None, paths)
+    return CvChoice(variant, is_default, [one.name for one in profile_variants.found(paths)])
+
+
 def cv_advice_context(
     request: fastapi.Request,
     session: sa_orm.Session,
     period: analytics_periods.Period,
     is_current: bool,
+    choice: CvChoice | None = None,
 ) -> dict[str, t.Any]:
     """What is drawn of Claude's advice on the CV for a period: its state (``running``
     while the button's run is going, ``none`` when nothing was written), the changes of
-    a written one, whether the CV has changed since, and whether Claude can be asked."""
+    a written one, whether the CV has changed since, and whether Claude can be asked.
+    ``choice``: the CV it is about, the default one when not given."""
     settings = request.app.state.settings
     job = request.app.state.advice_job
-    row = analytics_cv_advice.load(session, period)
+    choice = choice or cv_choice(request, session)
+    row = analytics_cv_advice.load(session, period, choice.other)
     data = row.data if row is not None else {}
-    cv = profile_variants.current(session, settings)
+    cv = choice.variant.cv if choice.variant is not None else None
+    name = choice.variant.name if choice.variant is not None else None
+    key = choice.job_key(period)
     context = {
-        "state": "running" if job.running(period.start) else data.get("state", "none"),
+        "state": "running" if job.running(key) else data.get("state", "none"),
         "period": period.start.isoformat(),
         "is_current": is_current,
-        "note": job.said(period.start),
+        # the CV the block is about, by name when there are several
+        "cv": name if len(choice.names) > 1 else None,
+        "other": choice.other,
+        "note": job.said(key),
         "can_ask": cv is not None and claude_runner(request) is not None,
         "claude_off": not settings.claude_worker,
         "tries": analytics_cv_advice.ATTEMPTS,
@@ -526,6 +569,8 @@ def cv_advice_context(
             "partial": bool(data.get("partial")),
             "stale": cv is not None and data.get("cv_digest") != cv.digest,
             "digest": data.get("cv_digest"),
+            # written for another CV: the default one was another then
+            "written_for": written if (written := data.get("cv_variant")) != name else None,
             "model": data.get("model"),
             "prompt_version": data.get("prompt_version"),
             "cost_usd": data.get("cost_usd"),
@@ -646,8 +691,12 @@ def analytics_page(
     period: str = "",
     sort: str = "",
     role: str = "",
+    cv: str = "",
 ) -> fastapi_responses.HTMLResponse:
     length, chosen, is_current = _chosen(session, period)
+    choice = cv_choice(request, session, cv)
+    # the section was counted for the default CV; another one is counted on its own
+    cv_data = analytics_cv.build(session, chosen, cv=choice.variant.cv) if choice.other else None
     current = analytics_periods.current(length)
     report = analytics_reports.load(session, chosen)
     previous = analytics_reports.load(
@@ -696,8 +745,20 @@ def analytics_page(
             "ripe_days": analytics_cv_variants.RIPE_DAYS,
             "min_applications": analytics_cv_variants.MIN_APPLICATIONS,
         },
-        "cv_advice": cv_advice_context(request, session, chosen, is_current),
+        "cv_advice": cv_advice_context(request, session, chosen, is_current, choice),
         "cv": {
+            "data": cv_data,
+            "variants": [
+                CvLink(
+                    name,
+                    f"/analytics?period={chosen.start.isoformat()}&cv={urllib_parse.quote(name)}"
+                    "#section-cv",
+                    choice.variant is not None and name == choice.variant.name,
+                )
+                for name in choice.names
+            ]
+            if len(choice.names) > 1
+            else [],
             "href": f"/analytics/technologies?period={chosen.start.isoformat()}",
             "min": analytics_cv.MIN,
             "keyword_min": analytics_cv.KEYWORD_MIN,
@@ -712,12 +773,13 @@ def analytics_page(
 
 @router.get("/analytics/cv/advice", response_class=fastapi_responses.HTMLResponse)
 def cv_advice_block(
-    request: fastapi.Request, session: web_deps.SessionDep, period: str = ""
+    request: fastapi.Request, session: web_deps.SessionDep, period: str = "", cv: str = ""
 ) -> fastapi_responses.HTMLResponse:
     """The block of Claude's advice on the CV alone: what the page polls while a run of
     the button is going."""
     _, chosen, is_current = _chosen(session, period)
-    context = {"cv_advice": cv_advice_context(request, session, chosen, is_current)}
+    choice = cv_choice(request, session, cv)
+    context = {"cv_advice": cv_advice_context(request, session, chosen, is_current, choice)}
     return web_templating.templates.TemplateResponse(request, "_analytics_cv_advice.html", context)
 
 
@@ -728,18 +790,22 @@ def ask_cv_advice(
     job: web_deps.AdviceJobDep,
     settings: web_deps.SettingsDep,
     period: t.Annotated[str, fastapi.Form()] = "",
+    cv: t.Annotated[str, fastapi.Form()] = "",
 ) -> fastapi_responses.HTMLResponse:
     """Ask Claude now for the advice on the CV as it is, for the period of the page
-    (docs/analytics.md#the-advice-by-claude). The run goes on in the background; the
-    answer is the block, which polls until it is over."""
+    (docs/analytics.md#the-advice-by-claude) and, of several CVs, the one picked there.
+    The run goes on in the background; the answer is the block, which polls until it is
+    over."""
     _, chosen, is_current = _chosen(session, period)
+    choice = cv_choice(request, session, cv)
     runner = claude_runner(request)
-    if runner is not None and profile_variants.current(session, settings) is not None:
+    if runner is not None and choice.variant is not None:
         factory = request.app.state.session_factory
+        name = choice.variant.name
 
         def work() -> str:
             with factory() as own:
-                outcome = jobs_pipeline.cv_advice_now(own, settings, runner, chosen)
+                outcome = jobs_pipeline.cv_advice_now(own, settings, runner, chosen, name)
             if outcome.state == analytics_cv_advice.WAITING:
                 return "Claude's usage limit is reached: nothing was asked. Try again later."
             if outcome.state == analytics_cv_advice.NOTHING:
@@ -748,6 +814,6 @@ def ask_cv_advice(
                 return f"Claude could not write it: {outcome.detail}."
             return ""
 
-        job.start(chosen.start, work)
-    context = {"cv_advice": cv_advice_context(request, session, chosen, is_current)}
+        job.start(choice.job_key(chosen), work)
+    context = {"cv_advice": cv_advice_context(request, session, chosen, is_current, choice)}
     return web_templating.templates.TemplateResponse(request, "_analytics_cv_advice.html", context)

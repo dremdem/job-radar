@@ -135,6 +135,8 @@ def test_the_advice_is_written_for_the_period_that_just_ended(session):
         "changes": ANSWER["changes"][:2],
         "dropped": 3,
         "cv_digest": cv().digest,
+        # the name of the CV, when the caller says which of several it is
+        "cv_variant": None,
         "partial": False,
         "model": "sonnet",
         "language": "English",
@@ -318,3 +320,51 @@ def test_the_latest_advice_is_the_one_of_the_newest_period(session):
     session.commit()
     write(session, runner, now=LATER)
     assert analytics_cv_advice.latest(session).period_start == WEEK.start
+
+
+def test_the_advice_names_the_cv_it_was_written_for(session):
+    seed(session)
+    write(session, claude_fakes.FakeRunner([reply()]), variant="backend")
+    (row,) = stored(session)
+    assert row.data["cv_variant"] == "backend"
+
+
+def test_a_failure_names_the_cv_too(session):
+    seed(session)
+    failed = write(
+        session, claude_fakes.FakeRunner([claude_runner.ClaudeError("boom")]), variant="backend"
+    )
+    assert failed.state == analytics_cv_advice.FAILED
+    assert analytics_cv_advice.load(session, WEEK).data["cv_variant"] == "backend"
+
+
+def test_the_advice_for_another_cv_is_stored_apart(session):
+    seed(session)
+    write(session, claude_fakes.FakeRunner([reply()]), variant="backend")
+    other = dict(ANSWER) | {"summary": "For the data CV."}
+    outcome = write(
+        session, claude_fakes.FakeRunner([reply(other)]), period=WEEK, variant="data", other=True
+    )
+    assert outcome.state == analytics_cv_advice.DONE
+    assert analytics_cv_advice.load(session, WEEK).data["summary"] == ANSWER["summary"]
+    apart = analytics_cv_advice.load(session, WEEK, "data")
+    assert apart.data["summary"] == "For the data CV." and apart.data["cv_variant"] == "data"
+    assert apart.kind == analytics_cv_advice.kind_of("data") != analytics_cv_advice.KIND
+    # the latest advice, which the Profile page links to, is the default one's
+    assert analytics_cv_advice.latest(session).kind == analytics_cv_advice.KIND
+    # and nothing is due because of it
+    assert analytics_cv_advice.due(session, now=NOW, tz=dt.UTC) is None
+
+
+def test_a_long_name_fits_the_kind(session):
+    name = "senior-backend-engineer-python-fastapi-postgresql-remote-europe-2026"
+    assert len(analytics_cv_advice.kind_of(name)) <= 32
+    assert analytics_cv_advice.kind_of(name) != analytics_cv_advice.kind_of(name + "-v2")
+    assert analytics_cv_advice.kind_of() == analytics_cv_advice.KIND
+
+
+def test_by_itself_the_advice_is_never_stored_apart(session):
+    # without a period it is the run of the sync: the default CV, whatever is passed
+    seed(session)
+    write(session, claude_fakes.FakeRunner([reply()]), variant="data", other=True)
+    assert [row.kind for row in session.query(models.AnalyticsReport)] == [analytics_cv_advice.KIND]
