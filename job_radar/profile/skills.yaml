@@ -1,0 +1,348 @@
+# The dictionary of skills: what a vacancy can ask for, by category.
+# How it is used and how to add an entry: docs/skills.md#the-dictionary.
+#
+# An entry is a name, or a mapping with:
+#   name     the canonical name, unique in the file (any case)
+#   aliases  other spellings, matched like the name: as a whole word, in any case
+#   pattern  a regex used instead of the name and the aliases, for names that are also words
+#   case     true when the pattern is case-sensitive ((?i:...) inside it still is not)
+#   what     how a model is told what is meant; the name when left out
+#   parent   the entry it belongs to (FastAPI -> Python)
+#   gap      true when the stack check asks about it (docs/ai.md#stack-vs-your-cv)
+#
+# The order of the categories and of the entries inside one is the order they are tried in.
+
+language:
+  - {name: Python, aliases: [Python3]}
+  - {name: Go, what: the Go / Golang programming language, pattern: '\bGo\b(?![!-])|(?i:\bgolang\b)', case: true, gap: true}
+  - {name: Java, what: the Java programming language, pattern: '\bJava\b(?!\s*Script)', gap: true}
+  - {name: Kotlin, what: the Kotlin programming language, gap: true}
+  - {name: Scala, what: the Scala programming language, gap: true}
+  - {name: Rust, what: the Rust programming language, pattern: '\bRust\b', case: true, gap: true}
+  - {name: 'C++', what: the C++ programming language, pattern: '(?<!\w)C\+\+', gap: true}
+  - {name: 'C#', what: the C# / .NET platform, pattern: '(?<!\w)C#|\.NET\b', gap: true}
+  - {name: Ruby, what: the Ruby language / Ruby on Rails, pattern: '\bRuby\b|\bRails\b', gap: true}
+  - {name: PHP, what: the PHP language, pattern: '\bPHP\b', gap: true}
+  - {name: Node.js, what: Node.js on the backend, pattern: '\bNode(\.?js)?\b', parent: JavaScript, gap: true}
+  - {name: Elixir, what: the Elixir language, gap: true}
+  - {name: Swift, what: Swift / iOS development, pattern: '\bSwift\b|\biOS\b', gap: true}
+  - {name: Solidity, what: Solidity smart contracts, gap: true}
+  - {name: JavaScript, pattern: '(?i:\bjavascript\b)|(?<![\w./])JS(?![\w#+])', case: true}
+  - TypeScript
+  - {name: SQL, pattern: '\bSQL\b'}
+  - {name: Bash, pattern: '\bBash\b|\bshell\s+script\w*'}
+  - {name: C, pattern: '(?<![\w.+#/])C(?=\s*(?:/|,|and|or)\s*C\+\+)|\bC\s+(?:programming|language)\b|\bEmbedded\s+C\b', case: true}
+  - {name: R, pattern: '\bR\s+(?:programming|language|Shiny)\b|\bRStudio\b|\b(?:Python|SQL|SAS|Stata|MATLAB)\s*(?:,|/|or|and)\s*R\b(?![&\w+#-])|\bR\s*(?:,|/|or|and)\s*(?:Python|SQL|SAS)\b', case: true}
+  - Perl
+  - {name: Lua, pattern: '\bLua\b', case: true}
+  - {name: Dart, pattern: '\bDart\b', case: true}
+  - Haskell
+  - Clojure
+  - Erlang
+  - MATLAB
+  - Objective-C
+  - Groovy
+  - PowerShell
+  - {name: HTML, pattern: '\bHTML5?\b'}
+  - {name: CSS, pattern: '\bCSS3?\b|\bSCSS\b|\bSass\b'}
+
+framework:
+  - {name: Django, parent: Python}
+  - {name: Django REST Framework, aliases: [DRF], parent: Django}
+  - {name: FastAPI, aliases: [Fast API], parent: Python}
+  - {name: Flask, parent: Python}
+  - {name: aiohttp, parent: Python}
+  - {name: asyncio, parent: Python}
+  - {name: Pydantic, parent: Python}
+  - {name: SQLAlchemy, parent: Python}
+  - {name: Alembic, parent: SQLAlchemy}
+  - {name: Celery, parent: Python}
+  - {name: Tornado, pattern: '\bTornado\b', case: true, parent: Python}
+  - {name: Starlette, parent: Python}
+  - {name: Scrapy, parent: Python}
+  - {name: Streamlit, parent: Python}
+  - {name: Vue, what: the Vue.js framework, pattern: '\bVue(\.?js)?\b', parent: JavaScript, gap: true}
+  - {name: Angular, what: the Angular framework, pattern: '\bAngular\b', parent: JavaScript, gap: true}
+  - {name: React, pattern: '\bReact(?:\.js|JS)?\b(?!\s+(?:to|quickly|fast)\b)', case: true, parent: JavaScript}
+  - {name: React Native, parent: React}
+  - {name: Next.js, pattern: '\bNext\.?js\b', parent: React}
+  - {name: Svelte, parent: JavaScript}
+  - {name: Express, pattern: '\bExpress(?:\.js|JS)\b|\bExpress\b(?=\s*(?:,|/|framework|server|middleware))', case: true, parent: Node.js}
+  - {name: NestJS, pattern: '\bNest(?:\.js|JS)\b', parent: Node.js}
+  - {name: Spring, pattern: '\bSpring\s+(?:Boot|Framework|MVC|Cloud|Data|Security|WebFlux)\b|\bSpring\b(?=\s*[,/)])', case: true, parent: Java}
+  - {name: Laravel, parent: PHP}
+  - {name: Symfony, parent: PHP}
+  - {name: Flutter, parent: Dart}
+  - {name: Android, pattern: '\bAndroid\b'}
+
+database:
+  - {name: PostgreSQL, aliases: [Postgres, Postgre, PSQL]}
+  - MySQL
+  - MariaDB
+  - SQLite
+  - {name: MongoDB, aliases: [Mongo]}
+  - {name: Redis, what: Redis, gap: true}
+  - {name: Cassandra, what: Apache Cassandra, gap: true}
+  - {name: DynamoDB, what: Amazon DynamoDB, parent: AWS, gap: true}
+  - {name: ClickHouse, what: ClickHouse, gap: true}
+  - {name: Snowflake, what: the Snowflake data warehouse, gap: true}
+  - {name: BigQuery, what: Google BigQuery, parent: GCP, gap: true}
+  - {name: Neo4j, what: the Neo4j graph database, gap: true}
+  - {name: Elasticsearch, aliases: [Elastic Search]}
+  - OpenSearch
+  - {name: Oracle, pattern: '\bOracle\b', case: true}
+  - {name: SQL Server, pattern: '\bMS\s?SQL\b|\bSQL\s+Server\b|\bT-SQL\b'}
+  - {name: Redshift, parent: AWS}
+  - CockroachDB
+  - {name: TimescaleDB, parent: PostgreSQL}
+  - Memcached
+  - Couchbase
+  - InfluxDB
+  - DuckDB
+  - Greenplum
+  - Vertica
+  - Tarantool
+  - {name: Firebase, pattern: '\bFirebase\b|\bFirestore\b', parent: GCP}
+  - Supabase
+  - {name: NoSQL, pattern: '\bNoSQL\b'}
+  - {name: Vector database, pattern: '\bvector\s+(?:database|db|store|search)s?\b|векторн\w+\s+(?:баз|хранилищ)\w*'}
+  - {name: pgvector, parent: PostgreSQL}
+  - Pinecone
+  - Qdrant
+  - Weaviate
+  - Milvus
+  - {name: Chroma, pattern: '\bChroma(?:DB)?\b', case: true}
+  - {name: FAISS, pattern: '\bFAISS\b'}
+
+messaging:
+  - {name: Kafka, what: Apache Kafka, gap: true}
+  - {name: RabbitMQ, what: RabbitMQ, gap: true}
+  - {name: SQS, pattern: '\bSQS\b|\bSNS\b', case: true, parent: AWS}
+  - {name: NATS, pattern: '\bNATS\b', case: true}
+  - {name: Pub/Sub, pattern: '\bPub\s?/\s?Sub\b|\bPubSub\b'}
+  - {name: Kinesis, parent: AWS}
+  - ActiveMQ
+  - {name: MQTT, pattern: '\bMQTT\b'}
+  - {name: Message queues, pattern: '\bmessage\s+(?:queue|broker)s?\b|\bmessaging\s+systems?\b|очеред\w+\s+сообщений|брокер\w*\s+сообщений'}
+
+api:
+  - {name: gRPC, what: gRPC, gap: true}
+  - {name: REST, pattern: '(?i:\brest(?:ful)?\s+apis?\b)|\bREST(?:ful)?\b', case: true}
+  - GraphQL
+  - {name: WebSocket, aliases: [WebSockets, Web Sockets]}
+  - {name: OpenAPI, pattern: '\bOpenAPI\b|\bSwagger\b'}
+  - {name: OAuth, pattern: '\bOAuth\s?2?(?:\.0)?\b|\bOIDC\b|\bOpenID\b'}
+  - {name: JWT, pattern: '\bJWT\b', case: true}
+  - {name: SOAP, pattern: '\bSOAP\b', case: true}
+  - {name: Webhooks, pattern: '\bwebhooks?\b'}
+  - {name: HTTP, pattern: '\bHTTPS?\b(?!:)', case: true}
+  - {name: TCP/IP, pattern: '\bTCP(?:/IP)?\b', case: true}
+  - {name: Protobuf, pattern: '\bProtobuf\b|\bProtocol\s+Buffers\b'}
+
+cloud:
+  - {name: AWS, pattern: '\bAWS\b|\bAmazon\s+Web\s+Services\b'}
+  - {name: GCP, pattern: '\bGCP\b|\bGoogle\s+Cloud\b'}
+  - {name: Azure, what: Microsoft Azure, gap: true}
+  - {name: AWS Lambda, pattern: '\bLambda\b(?!\s+calculus)', case: true, parent: AWS}
+  - {name: S3, pattern: '\bS3\b', case: true, parent: AWS}
+  - {name: EC2, pattern: '\bEC2\b', case: true, parent: AWS}
+  - {name: ECS, pattern: '\bECS\b|\bFargate\b', case: true, parent: AWS}
+  - {name: EKS, pattern: '\bEKS\b', case: true, parent: Kubernetes}
+  - {name: RDS, pattern: '\bRDS\b|\bAurora\b', case: true, parent: AWS}
+  - {name: CloudFormation, parent: AWS}
+  - {name: CloudWatch, parent: AWS}
+  - {name: IAM, pattern: '\bIAM\b', case: true}
+  - {name: Cloud Run, parent: GCP}
+  - {name: GKE, pattern: '\bGKE\b', case: true, parent: Kubernetes}
+  - Cloudflare
+  - Heroku
+  - DigitalOcean
+  - {name: Vercel, pattern: '\bVercel\b'}
+  - OpenStack
+  - {name: Yandex Cloud, pattern: '\bYandex\.?\s?Cloud\b|Яндекс\.?\s?Облак\w*'}
+  - {name: Serverless, pattern: '\bserverless\b'}
+
+devops:
+  - {name: Docker, aliases: [Docker Compose, docker-compose]}
+  - {name: Terraform, what: HashiCorp Terraform, gap: true}
+  - {name: Ansible, what: Ansible, gap: true}
+  - {name: Helm, what: Helm charts for Kubernetes, pattern: '\bHelm\b', parent: Kubernetes, gap: true}
+  - {name: Istio, what: the Istio service mesh, parent: Kubernetes, gap: true}
+  - {name: Kubernetes, what: Kubernetes, pattern: '\bKubernetes\b|\bK8s\b', gap: true}
+  - {name: Prometheus, what: Prometheus monitoring, gap: true}
+  - {name: Grafana, what: Grafana, gap: true}
+  - {name: Datadog, what: Datadog, gap: true}
+  - {name: OpenTelemetry, what: OpenTelemetry, gap: true}
+  - {name: CI/CD, pattern: '\bCI\s?/\s?CD\b|\bCI\s+and\s+CD\b|\bcontinuous\s+(?:integration|delivery|deployment)\b'}
+  - GitHub Actions
+  - {name: GitLab CI, pattern: '\bGitLab\s?CI(?:/CD)?\b'}
+  - Jenkins
+  - {name: Argo CD, pattern: '\bArgo\s?CD\b'}
+  - CircleCI
+  - TeamCity
+  - {name: Git, pattern: '\bGit\b'}
+  - {name: Linux, pattern: '\bLinux\b|\bUnix\b|\bUbuntu\b|\bDebian\b'}
+  - Nginx
+  - {name: Sentry, pattern: '\bSentry\b', case: true}
+  - {name: ELK, pattern: '\bELK\b|\bLogstash\b|\bKibana\b', case: true}
+  - Pulumi
+  - {name: Vault, pattern: '\bHashiCorp\s+Vault\b|\bVault\b(?=\s*[,/)])', case: true}
+  - New Relic
+  - Splunk
+  - Jaeger
+  - OpenShift
+  - {name: Infrastructure as code, pattern: '\bIaC\b|\binfrastructure[\s-]as[\s-]code\b'}
+  - {name: Jira, pattern: '\bJira\b'}
+
+data:
+  - {name: Spark, what: Apache Spark / PySpark, pattern: '\b(Py)?Spark\b', gap: true}
+  - {name: Flink, what: Apache Flink, gap: true}
+  - {name: Databricks, what: Databricks, gap: true}
+  - {name: dbt, what: the dbt data build tool, pattern: '\bdbt\b', gap: true}
+  - {name: Hadoop, what: Hadoop, gap: true}
+  - {name: Airflow, pattern: '\bAirflow\b'}
+  - Dagster
+  - {name: Prefect, pattern: '\bPrefect\b', case: true}
+  - {name: pandas, parent: Python}
+  - {name: NumPy, parent: Python}
+  - {name: Polars, pattern: '\bPolars\b', case: true, parent: Python}
+  - {name: SciPy, parent: Python}
+  - {name: Jupyter, pattern: '\bJupyter\b'}
+  - {name: ETL, pattern: '\bETL\b|\bELT\b', case: true}
+  - {name: Data pipelines, pattern: '\bdata\s+pipelines?\b|пайплайн\w*\s+данных'}
+  - {name: Data warehouse, pattern: '\bdata\s?warehous\w+|\bDWH\b|хранилищ\w+\s+данных'}
+  - {name: Data lake, pattern: '\bdata\s?lake(?:house)?s?\b|\bDelta\s+Lake\b'}
+  - {name: Iceberg, pattern: '\bIceberg\b', case: true}
+  - Parquet
+  - {name: Hive, pattern: '\bHive\b', case: true}
+  - {name: Trino, pattern: '\bTrino\b|\bPresto\b', case: true}
+  - Tableau
+  - {name: Power BI, pattern: '\bPower\s?BI\b'}
+  - {name: Looker, pattern: '\bLooker\b'}
+  - {name: Superset, pattern: '\bSuperset\b', case: true}
+  - Metabase
+  - Fivetran
+  - Airbyte
+  - {name: Excel, pattern: '\bExcel\b', case: true}
+  - {name: Web scraping, pattern: '\b(?:web[\s-])?scrap(?:ing|ers?)\b|\bcrawl(?:ing|ers?)\b|парсинг\w*|парсер\w*'}
+  - {name: Statistics, pattern: '\bstatistic(?:s|al)\b|статистик\w+'}
+  - {name: A/B testing, pattern: '\bA/B[\s-]test\w*|\bexperimentation\b'}
+
+ai_ml:
+  - {name: PyTorch, what: PyTorch, parent: Python, gap: true}
+  - {name: TensorFlow, what: TensorFlow, parent: Python, gap: true}
+  - {name: CUDA, what: CUDA / GPU programming, gap: true}
+  - {name: Machine learning, pattern: '(?i:\bmachine[\s-]learning\b)|\bML\b|(?i:машинн\w+\s+обучени\w+)', case: true}
+  - {name: Deep learning, pattern: '\bdeep[\s-]learning\b|\bneural\s+networks?\b|нейросет\w*|нейронн\w+\s+сет\w+'}
+  - {name: LLM, pattern: '\bLLMs?\b|(?i:\blarge\s+language\s+models?\b)', case: true}
+  - {name: Generative AI, pattern: '\bGen(?:erative)?[\s-]?AI\b'}
+  - {name: RAG, pattern: '\bRAG\b|(?i:\bretrieval[\s-]augmented\b)', case: true}
+  - {name: AI agents, pattern: '\bagentic\b|\b(?:AI|LLM)[\s-]agents?\b|\bmulti[\s-]agent\b|ИИ[\s-]агент\w*'}
+  - {name: Prompt engineering, pattern: '\bprompt[\s-]engineering\b|\bprompting\b|\bprompt\s+design\b|промпт[\s-]инжиниринг\w*'}
+  - {name: Fine-tuning, pattern: '\bfine[\s-]?tun(?:e|ing|ed)\b'}
+  - {name: Embeddings, pattern: '\bembeddings?\b|эмбеддинг\w*'}
+  - {name: MCP, pattern: '\bMCP\b|(?i:\bmodel\s+context\s+protocol\b)', case: true}
+  - {name: LLM evals, pattern: '\bevals\b|\bLLM\s+evaluations?\b|\bmodel\s+evaluations?\b'}
+  - LangChain
+  - LangGraph
+  - {name: LlamaIndex, pattern: '\bLlama\s?Index\b'}
+  - {name: OpenAI, pattern: '\bOpenAI\b|\bGPT-?[345o]\w*'}
+  - {name: Anthropic, pattern: '\bAnthropic\b|\bClaude\b'}
+  - {name: Hugging Face, pattern: '\bHugging\s?Face\b'}
+  - {name: Ollama, pattern: '\bOllama\b'}
+  - {name: vLLM, pattern: '\bvLLM\b', case: true}
+  - MLflow
+  - Kubeflow
+  - {name: SageMaker, parent: AWS}
+  - {name: Bedrock, pattern: '\bBedrock\b', case: true, parent: AWS}
+  - {name: Vertex AI, parent: GCP}
+  - {name: MLOps, pattern: '\bMLOps\b|\bLLMOps\b'}
+  - {name: NLP, pattern: '\bNLP\b|(?i:\bnatural\s+language\s+processing\b)', case: true}
+  - {name: Computer vision, pattern: '\bcomputer\s+vision\b|\bOpenCV\b|компьютерн\w+\s+зрени\w+'}
+  - {name: scikit-learn, pattern: '\bscikit[\s-]?learn\b|\bsklearn\b', parent: Python}
+  - {name: XGBoost, pattern: '\bXGBoost\b|\bLightGBM\b|\bCatBoost\b'}
+  - {name: Keras, parent: TensorFlow}
+  - {name: JAX, pattern: '\bJAX\b', case: true}
+  - {name: Reinforcement learning, pattern: '\breinforcement\s+learning\b'}
+  - {name: Recommender systems, pattern: '\brecommend(?:er|ation)\s+(?:system|engine)s?\b|рекомендательн\w+\s+систем\w*'}
+  - {name: Data science, pattern: '\bdata\s+scien(?:ce|tist)s?\b'}
+  - {name: AI coding tools, pattern: '\bCopilot\b|\bClaude\s+Code\b|\bCursor\s+(?:IDE|AI)\b|\bCodex\b|\bAI[\s-](?:assisted|powered)\s+(?:coding|development)\b|\bAI\s+coding\s+(?:tools?|assistants?)\b'}
+
+testing:
+  - {name: pytest, aliases: [py.test], parent: Python}
+  - {name: unittest, parent: Python}
+  - Selenium
+  - Playwright
+  - {name: Cypress, pattern: '\bCypress\b', case: true}
+  - {name: JUnit, parent: Java}
+  - {name: Jest, pattern: '\bJest\b', case: true, parent: JavaScript}
+  - Postman
+  - {name: Unit testing, pattern: '\bunit[\s-]test(?:s|ing)?\b|юнит[\s-]тест\w*|модульн\w+\s+тест\w*'}
+  - {name: Integration testing, pattern: '\bintegration[\s-]test(?:s|ing)?\b|интеграционн\w+\s+тест\w*'}
+  - {name: TDD, pattern: '\bTDD\b|(?i:\btest[\s-]driven\b)', case: true}
+  - {name: Load testing, pattern: '\b(?:load|performance|stress)[\s-]test(?:s|ing)?\b|\bLocust\b|\bJMeter\b|нагрузочн\w+\s+тест\w*'}
+  - {name: Test automation, pattern: '\btest\s+automation\b|\bautomated\s+test(?:s|ing)?\b|\bautotests?\b|автотест\w*'}
+
+practice:
+  - {name: Microservices, pattern: '\bmicro[\s-]?services?\b|микросервис\w*'}
+  - {name: Distributed systems, pattern: '\bdistributed\s+(?:systems?|computing|architectures?)\b|распредел[её]нн\w+\s+систем\w*'}
+  - {name: System design, pattern: '\bsystem\s+design\b|\bsoftware\s+architecture\b|\barchitectural\s+(?:decisions?|design)\b|проектировани\w+\s+(?:систем|архитектур)\w*'}
+  - {name: High load, pattern: '\bhigh[\s-]?load\b|\bhigh[\s-]traffic\b|\bhigh[\s-]throughput\b|\blarge[\s-]scale\b|высоконагруженн\w+|хайлоад\w*'}
+  - {name: Scalability, pattern: '\bscalab(?:le|ility)\b|масштабируем\w+'}
+  - {name: Event-driven architecture, pattern: '\bevent[\s-]driven\b|\bevent\s+sourcing\b|\bCQRS\b'}
+  - {name: DDD, pattern: '\bDDD\b|(?i:\bdomain[\s-]driven\b)', case: true}
+  - {name: Clean architecture, pattern: '(?i:\bclean\s+architecture\b)|(?i:\bhexagonal\s+architecture\b)|\bSOLID\b', case: true}
+  - {name: OOP, pattern: '\bOOP\b|(?i:\bobject[\s-]oriented\b)|\bООП\b', case: true}
+  - {name: Design patterns, pattern: '\bdesign\s+patterns?\b|паттерн\w+\s+проектирования'}
+  - {name: Algorithms, pattern: '\balgorithms?\b|\bdata\s+structures?\b|алгоритм\w*|структур\w+\s+данных'}
+  - {name: Async programming, pattern: '\basync(?:hronous)?\b(?![\s-]+(?:communication|work|collaboration|team|culture|environment|first|company))|асинхронн\w+'}
+  - {name: Concurrency, pattern: '\bconcurren(?:cy|t)\b|\bmulti[\s-]?thread(?:ing|ed)\b|\bparallel\s+(?:computing|programming|processing)\b|многопоточн\w+'}
+  - {name: Caching, pattern: '\bcach(?:e|ing)\b|к[эе]шировани\w+'}
+  - {name: API design, pattern: '\bAPI\s+design\b|\bdesign(?:ing)?\s+(?:REST(?:ful)?\s+)?APIs\b|проектировани\w+\s+API'}
+  - {name: Database design, pattern: '\b(?:database|schema|data)\s+(?:design|modell?ing)\b|\bquery\s+optimi[sz]ation\b|проектировани\w+\s+(?:баз|БД)\w*'}
+  - {name: Performance optimization, pattern: '\bperformance\s+(?:optimi[sz]ation|tuning)\b|\bprofiling\b|оптимизаци\w+\s+производительности'}
+  - {name: Observability, pattern: '\bobservability\b|\bmonitoring\b|мониторинг\w*'}
+  - {name: SRE, pattern: '\bSRE\b|(?i:\bsite\s+reliability\b)', case: true}
+  - {name: DevOps, pattern: '\bDevOps\b'}
+  - {name: Security, pattern: '\b(?:application|software)[\s-]security\b|\bOWASP\b|\bsecure\s+coding\b|\bAppSec\b'}
+  - {name: Code review, pattern: '\bcode[\s-]reviews?\b|код[\s-]ревью|ревью\s+кода'}
+  - {name: Refactoring, pattern: '\brefactor(?:ing)?\b|\blegacy\b|рефакторинг\w*'}
+  - {name: Agile, pattern: '\bAgile\b|\bScrum\b|\bKanban\b'}
+  - {name: Open source, pattern: '\bopen[\s-]source\b'}
+  - {name: Startup environment, pattern: '\bstart[\s-]?ups?\b|стартап\w*'}
+
+soft_skill:
+  - {name: Communication, pattern: '\bcommunicat(?:ion|e|or)\w*|коммуникаци\w+|коммуникабельн\w+'}
+  - {name: Leadership, pattern: '\bleadership\b|\bleading\s+(?:a\s+)?teams?\b|\btech(?:nical)?\s+lead\b|\bteam\s+lead\b|лидерств\w+|руководств\w+\s+команд\w+|тимлид\w*'}
+  - {name: Mentoring, pattern: '\bmentor(?:ing|ship|s)?\b|\bcoaching\b|менторств\w+|наставничеств\w+'}
+  - {name: Teamwork, pattern: '\bteam\s?work\b|\bteam\s+player\b|\bcollaborat(?:ion|ive|e)\w*|\bcross[\s-]functional\b|командн\w+\s+работ\w+'}
+  - {name: Ownership, pattern: '\bownership\b|\bself[\s-](?:starter|motivated|driven|directed)\b|\bautonom(?:y|ous|ously)\b|\bproactiv\w+|самостоятельн\w+|проактивн\w+'}
+  - {name: Problem solving, pattern: '\bproblem[\s-]solv(?:ing|er)\b|\banalytical\s+(?:skills|thinking|mindset)\b|аналитическ\w+\s+(?:мышлени|склад)\w*'}
+  - {name: Stakeholder management, pattern: '\bstakeholders?\b|\b(?:client|customer)[\s-]facing\b'}
+  - {name: Product mindset, pattern: '\bproduct[\s-](?:minded|mindset|thinking|sense)\b|\b(?:user|customer)[\s-](?:centric|focused)\b|продуктов\w+\s+мышлени\w+'}
+  - {name: Attention to detail, pattern: '\battention\s+to\s+detail\b|\bdetail[\s-]oriented\b|внимани\w+\s+к\s+детал\w+'}
+  - {name: Fast-paced environment, pattern: '\bfast[\s-]paced\b|\badaptab\w+|\bambiguity\b'}
+
+domain:
+  - {name: Fintech, pattern: '\bfin[\s-]?tech\b|\bfinancial\s+(?:services|technology|industry|markets?)\b|\bbanking\b|финтех\w*|банковск\w+'}
+  - {name: Payments, pattern: '\bpayment\s+(?:systems?|processing|gateways?|platforms?|infrastructure|rails)\b|плат[её]жн\w+\s+систем\w*'}
+  - {name: Trading, pattern: '\btrading\b|\bHFT\b|\bquant(?:itative)?\b|\bhedge\s+funds?\b|трейдинг\w*'}
+  - {name: Web3, pattern: '\bcrypto(?:currenc\w+)?\b|\bblockchain\b|\bweb3\b|\bDeFi\b|\bsmart\s+contracts?\b|крипто\w*|блокчейн\w*'}
+  - {name: Healthcare, pattern: '\bhealth\s?care\b|\bhealth[\s-]?tech\b|\bmedical\b|\bHIPAA\b|\bclinical\b|\bbiotech\w*|медицин\w+'}
+  - {name: E-commerce, pattern: '\be[\s-]?commerce\b|\bmarketplaces?\b|\bretail\b|электронн\w+\s+коммерц\w+|маркетплейс\w*'}
+  - {name: Gaming, pattern: '\bgame\s?dev\w*|\bgaming\b|\bvideo\s+games?\b|\bgame\s+(?:studio|engine|development)\b|геймдев\w*'}
+  - {name: iGaming, pattern: '\biGaming\b|\bgambling\b|\bcasinos?\b|\bbetting\b|беттинг\w*'}
+  - {name: Adtech, pattern: '\bad[\s-]?tech\b|\badvertis(?:ing|ement)s?\b|\bprogrammatic\b|\bmartech\b'}
+  - {name: Edtech, pattern: '\bed[\s-]?tech\b|\be[\s-]?learning\b|\beducation(?:al)?\s+(?:platform|technology)\b'}
+  - {name: Cybersecurity, pattern: '\bcyber[\s-]?security\b|\binfosec\b|\bthreat\s+(?:detection|intelligence)\b|кибербезопасност\w+'}
+  - {name: IoT, pattern: '\bIoT\b|(?i:\binternet\s+of\s+things\b)|(?i:\bembedded\s+(?:systems?|software|devices?)\b)|(?i:\bfirmware\b)', case: true}
+  - {name: Telecom, pattern: '\btelecom\w*|\bVoIP\b|телеком\w*'}
+  - {name: Logistics, pattern: '\blogistics\b|\bsupply\s+chain\b|логистик\w+'}
+  - {name: SaaS, pattern: '\bSaaS\b', case: true}
+  - {name: Insurance, pattern: '\binsur(?:ance|tech)\b|страхован\w+'}
+  - {name: Real estate, pattern: '\breal\s+estate\b|\bprop[\s-]?tech\b'}
+  - {name: HR tech, pattern: '\bHR[\s-]?tech\b|\brecruit(?:ing|ment)\s+(?:platform|software|tech)\b'}
+  - {name: Automotive, pattern: '\bautomotive\b|\bautonomous\s+(?:driving|vehicles?)\b'}
+  - {name: Robotics, pattern: '\brobotics?\b|робототехник\w+'}
+  - {name: Developer tools, pattern: '\bdeveloper\s+(?:tools?|experience|platform|productivity)\b|\bdev\s?tools?\b'}
+  - {name: AI products, pattern: '\bAI[\s-](?:first|native|powered|driven)\b|\bAI\s+(?:company|startup|lab|platform|products?)\b'}
