@@ -32,6 +32,7 @@ import job_radar.profile.cv as profile_cv
 import job_radar.profile.home as profile_home
 import job_radar.profile.skills as profile_skills
 import job_radar.profile.stack as profile_stack
+import job_radar.profile.variants as profile_variants
 
 # The coverage looks at this many of the most asked technologies.
 TOP = 20
@@ -106,9 +107,10 @@ def build(
     cv: profile_cv.Cv | None = None,
 ) -> dict[str, t.Any]:
     """The CV against the vacancies of the period, as JSON-ready data. ``profile`` and
-    ``cv`` are the files of the settings when they are not given; without a CV the
+    ``cv`` are the files of the settings when they are not given (of several CVs the
+    default one); without a CV the
     answer only says so."""
-    cv = cv if cv is not None else profile_cv.current()
+    cv = cv if cv is not None else profile_variants.in_effect(session)
     if cv is None:
         return {"cv": False}
     profile = profile if profile is not None else profile_home.current_profile()

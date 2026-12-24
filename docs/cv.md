@@ -1,6 +1,6 @@
 # Your CV
 
-Job Radar reads one CV: the Markdown file named by `JOB_RADAR_CV_PATH` in `.env`. It is never copied into the database or the repository; code reads the file where it lies, every time it is needed, so an edit shows at the next page load.
+Job Radar reads your CV from Markdown files you write and keep yourself: the one file named by `JOB_RADAR_CV_PATH` in `.env`, or [several of them](#several-cvs) in the folder named by `JOB_RADAR_CV_DIR`. A CV is never copied into the database or the repository; code reads the file where it lies, every time it is needed, so an edit shows at the next page load.
 
 | Who reads it | What for |
 |---|---|
@@ -10,7 +10,7 @@ Job Radar reads one CV: the Markdown file named by `JOB_RADAR_CV_PATH` in `.env`
 | The check on the Profile page | This page: no model, only code |
 | The analytics section **Your CV against the market** | What the vacancies of a period ask for and the CV does not name ([analytics.md](analytics.md#your-cv-against-the-market)) |
 
-Without the setting every reader says that no CV is configured, and nothing else changes.
+With several CVs every reader of this table reads the **default** one. Without either setting every reader says that no CV is configured, and nothing else changes.
 
 ## The check on the Profile page
 
@@ -44,9 +44,40 @@ The same block compares the CV with the lists of the [profile](ai.md#stack-vs-yo
 
 A name is looked for as the dictionary looks for it in a vacancy: by the pattern of its entry, so `Postgres` in the CV counts as PostgreSQL. A name the dictionary does not have is looked for as a whole word, in any case.
 
+## Several CVs
+
+A search that covers several kinds of roles is usually run with several CVs: the same facts, another order and other words. Each one is a **variant**: a Markdown file in the folder named by `JOB_RADAR_CV_DIR`, called by its file name without `.md` (`backend.md` is the variant `backend`). You write and edit the files with your own editor, and turn them into a PDF with your own tools; Job Radar reads them where they lie, writes none of them and generates none. The database keeps only the names you mark below, never a text. Why it is built this way: [ADR 0003](adr/0003-several-cvs.md).
+
+What is read:
+
+- Every `*.md` file directly in the folder, except `README.md` and hidden files. Subfolders are not read.
+- `JOB_RADAR_CV_PATH` keeps working. Alone, it is the only variant. With a folder, its file is a variant too, wherever it lies; a file of the folder with the same name is then left out.
+- With one variant nothing changes: the block is **Your CV**, as above.
+
+With two or more the block is **Your CVs**: a table of the variants (words, when changed, version, how many rules of the check are fine), and under it each variant with its own check and its own comparison with the profile. Two marks are chosen in the table and saved with **Save** (stored in `app_settings` under `cv_variants`):
+
+| Mark | What it means |
+|---|---|
+| **Default** | The variant every reader of "the CV" uses: Claude's analysis of a vacancy, the conclusion on what to learn, the advice on the CV, **Your CV against the market**. Until you choose: the file of `JOB_RADAR_CV_PATH`, without one the first by name |
+| **Base** | Optional: the full record of the facts, everything in one file. Nobody is sent it; it is kept so the others can be compared with it. It may be the default too, but does not have to be |
+
+A mark that names a file that is gone (renamed, deleted) is shown as such, and the rule of the table applies until you choose again.
+
+### Against the base
+
+A variant is expected to select from the base and reword it, never to say more. With a base marked, every other variant lists what it has and the base does not:
+
+- **Technologies** of the [skills dictionary](skills.md) the variant names and the base never does, looked for as in [Against the profile](#against-the-profile).
+- **Date ranges** of its experience that the base has nowhere. A date with a year only agrees with any month of that year: `2021 - 2024` in a variant is the base's `Mar 2021 - Jan 2024`.
+
+It is a list to look at, not a gate: nothing is blocked and nothing is changed. A fact enters through the base, by your hand, and a variant that drifts from it is shown. Without a base there is no such check.
+
+Choosing a variant per vacancy, remembering which one went out with an application and the analytics per variant are the next steps of [#108](https://github.com/dremdem/job-radar/issues/108).
+
 ## Code
 
 | Module | What it holds |
 |---|---|
 | `profile/cv.py` | `Cv` (the file, its text and version), `load`, the rules of the check (`check`), the comparison with the profile (`against_profile`) |
+| `profile/variants.py` | The variants (`found`), the marks of the Profile page (`Marks`, `load_marks`, `save_marks`), the default one (`default`, `in_effect`) and the check against the base (`beyond`) |
 | `web/routes/settings.py`, `profile.html` | The Profile page with the block |

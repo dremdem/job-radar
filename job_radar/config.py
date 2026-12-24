@@ -88,6 +88,8 @@ class Settings(pydantic_settings.BaseSettings):
     profile: pathlib.Path = pathlib.Path("data/profile.yaml")
     # Deep analysis with Claude Code in print mode, on the subscription (docs/claude.md).
     cv_path: pathlib.Path | None = None
+    # A folder with several CVs, one Markdown file each (docs/cv.md#several-cvs).
+    cv_dir: pathlib.Path | None = None
     claude_command: str = "claude"
     # false on test servers over a DB copy: never spend limits twice
     claude_worker: bool = True

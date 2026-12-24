@@ -1,7 +1,8 @@
-"""The user's CV, read by code: the Markdown file of ``JOB_RADAR_CV_PATH``.
+"""The user's CV, read by code: a Markdown file the user keeps.
 
 ``load`` reads the file into a ``Cv``: its text, when it was changed and its ``digest``,
-the version that tells two texts apart; ``current`` is the CV of the settings. ``check``
+the version that tells two texts apart; a file is read again only when it changed. Which
+file is the CV, when there are several, is in ``job_radar.profile.variants``. ``check``
 runs the rules of the Profile page over a text and returns a ``Finding`` for each: the
 length (``words``), the sections (``headings``), and in the experience (``experience``)
 the dates (``ranges``), the numbers in the bullets (``bullets``, ``has_number``) and the
@@ -18,12 +19,10 @@ Usage:
 import collections
 import dataclasses
 import datetime as dt
-import functools
 import hashlib
 import pathlib
 import re
 
-import job_radar.config as config
 import job_radar.profile.skills as profile_skills
 import job_radar.profile.stack as profile_stack
 
@@ -162,38 +161,27 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:12]
 
 
+# What was read of a file, by its path, with the time and the size it had then.
+_cache: dict[pathlib.Path, tuple[tuple[int, int], Cv]] = {}
+
+
 def load(path: pathlib.Path | None) -> Cv | None:
-    """The CV at ``path``; ``None`` when no path is set or there is no such file."""
+    """The CV at ``path``, read again only when the file changed; ``None`` when no path
+    is set or there is no such file."""
     if path is None:
         return None
     path = path.expanduser()
     if not path.is_file():
+        _cache.pop(path, None)
         return None
-    data = path.read_bytes()
-    modified = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.UTC)
-    return Cv(path, data.decode("utf-8", errors="replace"), digest(data), modified)
-
-
-@functools.lru_cache(maxsize=1)
-def _path() -> pathlib.Path | None:
-    return config.Settings().cv_path
-
-
-_cache: dict[pathlib.Path, tuple[float, Cv | None]] = {}
-
-
-def current() -> Cv | None:
-    """The CV of the settings, read again only when the file changed; ``None`` without
-    one. For code that has no request to take the settings from: an analytics section,
-    a sync step."""
-    path = _path()
-    if path is None:
-        return None
-    path = path.expanduser()
-    mtime = path.stat().st_mtime if path.is_file() else -1.0
+    stat = path.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
     cached = _cache.get(path)
-    if cached is None or cached[0] != mtime:
-        _cache[path] = (mtime, load(path))
+    if cached is None or cached[0] != stamp:
+        data = path.read_bytes()
+        modified = dt.datetime.fromtimestamp(stat.st_mtime, dt.UTC)
+        cv = Cv(path, data.decode("utf-8", errors="replace"), digest(data), modified)
+        _cache[path] = (stamp, cv)
     return _cache[path][1]
 
 

@@ -235,7 +235,7 @@ How many vacancies were in each state on one day (`queue_snapshots`), written do
 
 ## AppSetting
 
-Key/value settings edited on the Settings page (`app_settings`): `key` (primary key), `value` (JSON). See [settings.md](settings.md). The key `analytics` holds the period of the reports ([analytics.md](analytics.md#period)).
+Key/value settings edited on the Settings page (`app_settings`): `key` (primary key), `value` (JSON). See [settings.md](settings.md). The key `analytics` holds the period of the reports ([analytics.md](analytics.md#period)); the key `cv_variants`, set on the Profile page, the names of the default CV and of the base one ([cv.md](cv.md#several-cvs)), never a text.
 
 ## TelegramPost
 

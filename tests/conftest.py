@@ -15,9 +15,9 @@ import sqlalchemy.orm as sa_orm
 import job_radar.config as config
 import job_radar.db as db
 import job_radar.jobs.pipeline as jobs_pipeline
-import job_radar.profile.cv as profile_cv
 import job_radar.profile.home as profile_home
 import job_radar.profile.stack as profile_stack
+import job_radar.profile.variants as profile_variants
 import job_radar.web.app as web_app
 
 # Tests must not depend on the developer's local .env (e.g. opt-in flags turned on).
@@ -36,9 +36,21 @@ def profile_path(tmp_path, monkeypatch) -> pathlib.Path:
 @pytest.fixture(autouse=True)
 def cv_path(tmp_path, monkeypatch) -> pathlib.Path:
     """Where the CV is read from in tests (the same file the web client uses): a file
-    that is not there until a test writes it, never the developer's own CV."""
+    that is not there until a test writes it, never the developer's own CV. The folder
+    of several CVs is ``cv_dir``, not there either."""
     path = tmp_path / "cv.md"
-    monkeypatch.setattr(profile_cv, "_path", lambda: path)
+    monkeypatch.delenv("JOB_RADAR_CV_DIR", raising=False)
+    monkeypatch.setattr(
+        profile_variants, "_paths", lambda: profile_variants.Paths(path, tmp_path / "cvs")
+    )
+    return path
+
+
+@pytest.fixture
+def cv_dir(tmp_path) -> pathlib.Path:
+    """The folder of several CVs of the tests and of the web client, made empty."""
+    path = tmp_path / "cvs"
+    path.mkdir()
     return path
 
 
@@ -96,6 +108,7 @@ def client(
         capture_debug_dir=tmp_path / "debug",
         profile=tmp_path / "profile.yaml",
         cv_path=tmp_path / "cv.md",
+        cv_dir=tmp_path / "cvs",
     )
     app = web_app.create_app(settings, start_worker=False)
     with fastapi_testclient.TestClient(app) as client:

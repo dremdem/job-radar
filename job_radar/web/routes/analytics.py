@@ -49,9 +49,9 @@ import job_radar.analytics.trends as analytics_trends
 import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.jobs.pipeline as jobs_pipeline
 import job_radar.models as models
-import job_radar.profile.cv as profile_cv
 import job_radar.profile.skills as profile_skills
 import job_radar.profile.titles as profile_titles
+import job_radar.profile.variants as profile_variants
 import job_radar.review.reasons as review_reasons
 import job_radar.scoring.skills as scoring_skills
 import job_radar.web.charts as web_charts
@@ -505,7 +505,7 @@ def cv_advice_context(
     job = request.app.state.advice_job
     row = analytics_cv_advice.load(session, period)
     data = row.data if row is not None else {}
-    cv = profile_cv.load(settings.cv_path)
+    cv = profile_variants.current(session, settings)
     context = {
         "state": "running" if job.running(period.start) else data.get("state", "none"),
         "period": period.start.isoformat(),
@@ -729,7 +729,7 @@ def ask_cv_advice(
     answer is the block, which polls until it is over."""
     _, chosen, is_current = _chosen(session, period)
     runner = claude_runner(request)
-    if runner is not None and profile_cv.load(settings.cv_path) is not None:
+    if runner is not None and profile_variants.current(session, settings) is not None:
         factory = request.app.state.session_factory
 
         def work() -> str:

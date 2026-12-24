@@ -109,6 +109,7 @@ def create_app(
             or jr_claude_runner.ClaudeCli(settings.claude_command, settings.claude_workdir),
             profile_path=settings.profile,
             cv_path=settings.cv_path,
+            cv_dir=settings.cv_dir,
         )
         app.state.claude_worker = worker
         # The status line says when a usage-limit pause ends (#197).

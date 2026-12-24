@@ -290,6 +290,10 @@
     .cv-rules li[data-ok="no"] .cv-mark { color: #E6C46A; background: #2A2413; }
     .cv-examples { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; color: var(--muted); font-size: 13px; }
     .cv-examples span::before { content: "\2013\00a0"; }
+    .cv-variants { font-size: 14px; margin-bottom: 8px; }
+    .cv-variant { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+    .cv-variant > summary { cursor: pointer; margin-bottom: 10px; }
+    .cv-variant > summary code { font-size: 12px; }
     .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .profile-grid .profile-known { grid-row: span 2; }
     .profile-grid .profile-rules { grid-column: 1 / -1; }

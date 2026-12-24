@@ -29,6 +29,7 @@ import job_radar.ai.claude.runner as claude_runner
 import job_radar.ai.local.analysis as local_analysis
 import job_radar.models as models
 import job_radar.profile.stack as profile_stack
+import job_radar.profile.variants as profile_variants
 import job_radar.review.auto_ignore as review_auto_ignore
 import job_radar.scoring.description as scoring_description
 
@@ -300,12 +301,13 @@ class Worker:
         *,
         profile_path: pathlib.Path,
         cv_path: pathlib.Path | None,
+        cv_dir: pathlib.Path | None = None,
         idle_wait: float = 5.0,
     ):
         self.session_factory = session_factory
         self.runner = runner
         self.profile_path = profile_path
-        self.cv_path = cv_path
+        self.cv_paths = profile_variants.Paths(cv_path, cv_dir)
         self.idle_wait = idle_wait
         # pauses before attempts 2 and 3
         self.retry_waits: tuple[float, ...] = (10.0, 30.0)
@@ -374,10 +376,10 @@ class Worker:
             if not worked:
                 self._idle()
 
-    def _cv(self) -> str | None:
-        if self.cv_path and self.cv_path.expanduser().exists():
-            return self.cv_path.expanduser().read_text()
-        return None
+    def _cv(self, session: sa_orm.Session) -> str | None:
+        """The text of the CV as it is now: with several, the default one."""
+        cv = profile_variants.in_effect(session, self.cv_paths)
+        return cv.text if cv is not None else None
 
     def run_once(self, now: dt.datetime | None = None) -> bool:
         """Answer the oldest chat question, else run the oldest queued analysis.
@@ -440,7 +442,7 @@ class Worker:
                 session.commit()
                 return True
             prompt = claude_prompt.analysis_prompt(
-                cv=self._cv(),
+                cv=self._cv(session),
                 profile=profile_stack.current_profile(self.profile_path),
                 title=o.title,
                 company=o.company.name,
@@ -567,7 +569,7 @@ class Worker:
         """The first message of a chat-only session: the vacancy, its history, the question."""
         o = session.get(models.Opportunity, question.opportunity_id)
         return claude_prompt.chat_start_prompt(
-            cv=self._cv(),
+            cv=self._cv(session),
             profile=profile_stack.current_profile(self.profile_path),
             title=o.title,
             company=o.company.name,

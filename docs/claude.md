@@ -14,7 +14,7 @@ The local model (docs/ai.md) sorts every vacancy cheaply. For the few vacancies 
 
 | Part | From |
 |---|---|
-| Your CV | the file in `JOB_RADAR_CV_PATH` (e.g. `~/text/cv/yakovenko_python_en.md`) |
+| Your CV | the file in `JOB_RADAR_CV_PATH` (e.g. `~/cv/backend.md`); with [several CVs](cv.md#several-cvs), the default one |
 | Your profile | known / learnable / blockers / rules from [Profile](ai.md#stack-vs-your-cv); languages and anything else about you go into `rules` |
 | Fixed facts | full remote only, any timezone is fine |
 | Where you live | `home` from the Profile: "I live in <home> and will not relocate"; left out when `home` is empty. The quick prompts (cover letter, questions to ask) say "remote from <home>" too |
@@ -72,7 +72,7 @@ Every quote is checked against the description, as for the local model. A quote 
 | Settings page | Analyze new descriptions automatically | on: every To review vacancy that gets a description (Descriptions, Fill from Chrome, the bookmarklet, Sync…) and was never analyzed is queued by the worker within seconds, no button needed; the daily cap still applies. Turning it on queues the ones already waiting |
 | Settings page | Internet in chat | on: the vacancy chat may use web search and open pages, except LinkedIn and hh.ru |
 | Settings page | Parallel analyses | 4 (1–8): how many run at once; more finishes the queue sooner and uses the subscription's limit sooner |
-| `.env` | `JOB_RADAR_CV_PATH` | none: without it, the analysis says there is no CV |
+| `.env` | `JOB_RADAR_CV_PATH`, `JOB_RADAR_CV_DIR` | none: without a CV, the analysis says there is none |
 | `.env` | `JOB_RADAR_CLAUDE_COMMAND` | `claude` |
 | `.env` | `JOB_RADAR_CLAUDE_WORKER` | `true`; set `false` on a test server over a copy of the database, so it never runs the queue a second time |
 
