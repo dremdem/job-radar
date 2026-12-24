@@ -1,0 +1,46 @@
+{# Why the vacancies of the period were dropped (docs/analytics.md#ignore-reasons).
+   `data` is this period; `ignore_reasons` holds the groups with their bars and the lists. #}
+{% if data.total %}
+<p class="small muted mb-2"><span data-reasons="total">{{ data.total }}</span> ignored vacanc{{ "y" if data.total == 1 else "ies" }} of the period:
+  {% for key, words in [("hand", "by hand"), ("rule", "by a rule"), ("claude", "after Claude's skip")] %}<span data-origin="{{ key }}">{{ data.origins[key] }}</span> {{ words }}{{ ", " if not loop.last else "." }}{% endfor %}</p>
+<div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table reasons-table" id="reasons-table">
+  <thead><tr>
+    <th>Reason</th><th class="reasons-bar-cell"></th><th class="text-end">Vacancies</th><th class="text-end">Share</th><th class="text-end" title="Share in the period before">Before</th>
+    {% for label in ignore_reasons.origins.values() %}<th class="text-end">{{ label }}</th>{% endfor %}
+    <th>Most frequent</th>
+  </tr></thead>
+  <tbody>
+  {% for group in ignore_reasons.groups %}
+  <tr data-reason="{{ group.key }}">
+    <td>{{ group.label }}</td>
+    <td class="reasons-bar-cell"><div class="reasons-bar" style="width: {{ group.width }}%" title="{{ group.label }}: {{ group.count }}"></div></td>
+    <td class="text-end"><span data-column="count">{{ group.count }}</span></td>
+    <td class="text-end"><span data-column="share">{{ group.share }}%</span></td>
+    <td class="text-end muted">{% if group.share_before is none %}—{% else %}{{ group.share_before }}%{% endif %}</td>
+    {% for key in ignore_reasons.origins %}<td class="text-end">{{ group.origins[key] }}</td>{% endfor %}
+    <td class="reasons-top">{% for detail, count in group.top %}{{ detail }} <span class="text-nowrap">· {{ count }}</span>{{ ", " if not loop.last }}{% endfor %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="small muted mt-2 mb-0">One reason per vacancy: what the rule wrote for an auto-ignored one; for one you ignored, the reason you gave, else the reason of Claude's skip verdict. Share is of everything ignored in the period.</p>
+{% else %}
+<p class="muted mb-0">No vacancy of this period is ignored.</p>
+{% endif %}
+{% if data.analysed %}
+<h3 class="chart-title">Your decisions against Claude's verdict</h3>
+<p class="small muted mb-2">Of <span data-reasons="analysed">{{ data.analysed }}</span> vacanc{{ "y" if data.analysed == 1 else "ies" }} of the period that Claude analysed. Many of one kind is a hint that the profile or the prompt needs a correction.</p>
+<div class="stat-grid stat-grid-auto">
+  {% for key, label, rows in ignore_reasons.disagreements %}
+  <div class="stat">
+    <div class="stat-label">{{ label }}</div>
+    <div class="stat-value" data-disagree="{{ key }}">{{ rows | length }}</div>
+    {% if rows %}
+    <details class="mt-1"><summary class="stat-note">Show them</summary>
+      <ul class="small mb-0 ps-3">{% for row in rows %}<li><a href="/opportunities/{{ row.id }}">{{ row.title }}</a></li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}

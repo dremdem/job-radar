@@ -1,14 +1,16 @@
-"""Route of the Analytics page: the report of one period next to the period before.
+"""Routes of the Analytics page: the report of one period next to the period before.
 
 ``GET /analytics`` shows the current period, counted live; ``?period=YYYY-MM-DD`` the
 period that contains this day: its stored report, or a live count when there is none.
 The picker lists the current period and the stored ones of the length chosen in Settings.
+``?sort=<column>`` sorts the tables of the Sources section.
 ``GET /analytics/vacancies?period=...&group=...`` lists the vacancies behind one number
-of the Vacancies section. ``?sort=<column>`` sorts the tables of the Sources section
-(``sources_context``). ``funnel``, ``vacancies_context`` and ``applications_context``
-prepare the rows and the chart of the two cohort sections.
+of the Vacancies section.
+
 The numbers come from ``analytics.reports``; this module only prepares what the templates
-draw. See docs/analytics.md.
+draw, one ``<section>_context`` per section that needs more than its numbers: ``funnel``
+rows, sorted source rows, the bars of the ignore reasons, the chart of the applications.
+See docs/analytics.md.
 
 Usage:
     import job_radar.web.routes.analytics as routes_analytics
@@ -25,12 +27,14 @@ import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.applications as analytics_applications
+import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.analytics.sources as analytics_sources
 import job_radar.analytics.totals as analytics_totals
 import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
+import job_radar.review.reasons as review_reasons
 import job_radar.web.charts as web_charts
 import job_radar.web.deps as web_deps
 import job_radar.web.templating as web_templating
@@ -210,6 +214,28 @@ def sources_context(
     }
 
 
+def ignore_reasons_context(data: dict[str, t.Any], before: dict[str, t.Any]) -> dict[str, t.Any]:
+    """What the Ignore reasons section draws: each group with its bar (in % of the largest
+    group) and its share in the period before, the origins, the disagreements."""
+    share_before = {group["key"]: group["share"] for group in before["groups"]}
+    top = max((group["count"] for group in data["groups"]), default=0)
+    return {
+        "groups": [
+            group
+            | {
+                "width": round(100 * group["count"] / top, 1) if top else 0.0,
+                "share_before": share_before.get(group["key"], 0) if before["total"] else None,
+            }
+            for group in data["groups"]
+        ],
+        "origins": review_reasons.ORIGINS,
+        "disagreements": [
+            (key, label, data["disagree"][key])
+            for key, (label, _, _) in analytics_ignore_reasons.DISAGREEMENTS.items()
+        ],
+    }
+
+
 def _chosen(session: sa_orm.Session, period: str) -> tuple[str, analytics_periods.Period, bool]:
     """The length from Settings, the period that contains the day asked for (the current
     one for a bad or future day) and whether it is the current one."""
@@ -269,6 +295,9 @@ def analytics_page(
             chosen, report.data["vacancies"], previous.data["vacancies"]
         ),
         "sources": sources_context(chosen, report.data["sources"], previous.data["sources"], sort),
+        "ignore_reasons": ignore_reasons_context(
+            report.data["ignore_reasons"], previous.data["ignore_reasons"]
+        ),
         "applications": applications_context(
             report.data["applications"], previous.data["applications"]
         ),

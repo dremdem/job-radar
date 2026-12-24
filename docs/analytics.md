@@ -7,7 +7,7 @@ This page is the base the analytics sections stand on ([#96](https://github.com/
 The sections follow the search as a funnel ([#99](https://github.com/dremdem/job-radar/issues/99)), seen in two ways:
 
 - **by the date of the event**: what happened in the period, whatever it happened to. This is **Totals**;
-- **by cohort**: what became of the things that started in the period, followed to today. These are **Vacancies of the period**, **Sources** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
+- **by cohort**: what became of the things that started in the period, followed to today. These are **Vacancies of the period**, **Sources**, **Ignore reasons** and **Applications of the period**. Each later section adds its own part to the page and to the stored report.
 
 ## Period
 
@@ -142,6 +142,47 @@ A dash means there is nothing to divide by or to average.
 
 **Telegram channels.** Under the table, the same columns per channel (`telegram_posts.source`) for the vacancies Telegram saw first. A vacancy posted in several channels counts for the channel that posted it first. Repeats are counted per source only.
 
+## Ignore reasons
+
+Why the vacancies of the period were dropped ([#101](https://github.com/dremdem/job-radar/issues/101)): which filters do the work, and what the market offers that you do not want. The section takes the vacancies that arrived in the period and are ignored now, by a rule or by hand, so its total is Auto-ignored plus Ignored by hand of [Vacancies of the period](#vacancies-of-the-period). It is live.
+
+### One reason per vacancy
+
+A reason comes from one of three origins, each with its own wording. `review/reasons.py` turns all of them into the same groups.
+
+| The vacancy is | Its reason | Origin |
+|---|---|---|
+| Auto-ignored by a rule of [settings.md](settings.md) | What the rule wrote (`auto_ignore_reason`) | Rules |
+| Auto-ignored by the rule "Claude said skip" | The main reason of Claude's verdict | Claude |
+| Ignored by hand with a reason | The latest reason you gave ([applications.md](applications.md#reasons-and-notes)); a free note is not a reason | By hand |
+| Ignored by hand without a reason, after Claude said skip | The main reason of Claude's verdict | Claude |
+| Ignored by hand without a reason, no skip verdict | No reason given | By hand |
+
+### The groups
+
+| Group | What falls into it |
+|---|---|
+| Location | Only for some country or region: your reason "Location", the country rule, the local model's "only for ...", Claude's `location` |
+| Work format | Hybrid or on-site |
+| Language | The vacancy, or the work, is not in your languages |
+| Stack | Another stack in the title, no Python in the description, your reason "Stack", Claude's `stack` |
+| Seniority, Salary, Contract | Your reasons and Claude's kinds of the same names |
+| Company history | The rules about the company: it rejected you, you already applied, you ignored another of its vacancies |
+| Vacancy closed | The site says the vacancy is not available or takes no applications |
+| Other | Your reason "Other", Claude's `other`, and the text of a rule this page does not know yet |
+| No reason given | Ignored with no reason from anyone |
+
+The table lists the groups largest first: the number of vacancies, the share among everything ignored in the period, the share in the period before, how many came from each origin, and the most frequent details: the top five countries or regions for Location, technologies for Stack, languages for Language. Details are counted as written, ignoring case; Claude's are short free text, so "EU only" and "Europe only" are two lines.
+
+### Your decisions against Claude's verdict
+
+Under the table, for the vacancies of the period that Claude analysed (the latest finished analysis counts):
+
+- **Claude said skip, you went on**: the vacancy is Interested or Applied now.
+- **Claude said apply, you ignored**: you ignored it by hand. A vacancy removed by a rule is not a disagreement.
+
+Each number opens the list of these vacancies. A few are normal; many of one kind is a hint that the profile or the prompt needs a correction ([claude.md](claude.md)).
+
 ## Applications of the period
 
 What became of the applications you sent in the period. The section takes the applications dated inside the period and follows each one to today, so an answer that came after the period still counts for its application. This is why the section is live and its numbers for a past period grow as answers arrive.
@@ -223,6 +264,8 @@ Rules every chart follows:
 | `analytics/totals.py` | The Totals section |
 | `analytics/vacancies.py` | The Vacancies section (live) and the list behind each of its numbers |
 | `analytics/sources.py` | The Sources section (live): the first-seen rule, the rows per source and per Telegram channel |
+| `analytics/ignore_reasons.py` | The Ignore reasons section (live) |
+| `review/reasons.py` | One set of groups for the reasons given by hand, written by the rules and named by Claude |
 | `analytics/applications.py` | The Applications section (live) |
 | `history/sent.py` | What an application is: confirmed applications and vacancies marked applied, joined |
 | `history/answers.py` | What an answer is, and which application it belongs to |
