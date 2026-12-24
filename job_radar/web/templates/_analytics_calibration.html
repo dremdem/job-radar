@@ -1,0 +1,30 @@
+{# Do the scores predict the answer: applications by bands of the rule score, Claude's
+   match and Claude's verdict (docs/analytics.md#do-the-scores-predict-the-answer).
+   `data` is the section; `calibration` holds the limits it was counted with. #}
+{% macro share(band, column) %}{% if band.enough %}{{ band[column ~ "_share"] }}%{% else %}<span class="muted">—</span>{% endif %}{% endmacro %}
+{% if data.sent %}
+<p class="small muted mb-2"><span data-calibration="sent">{{ data.sent }}</span> application{{ "" if data.sent == 1 else "s" }} sent up to the end of this period, all periods together{% if data.young %}, without {{ data.young }} younger than {{ calibration.ripe_days }} days{% endif %}. A band needs {{ calibration.min_band }} applications for a share. Advisory: nothing changes a score by itself.</p>
+<div class="titles-pair calibration">
+  {% for measure in data.measures %}
+  <div data-measure="{{ measure.key }}">
+    <h3 class="chart-title">{{ measure.title }} <span class="muted">· {{ measure.covered }} with it</span></h3>
+    <div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table">
+      <thead><tr><th>{{ "Verdict" if measure.key == "verdict" else "Band" }}</th><th class="text-end">Applications</th><th class="text-end" title="Got any answer">Answered</th><th class="text-end" title="Reached an interview step">Interview</th></tr></thead>
+      <tbody>
+      {% for band in measure.bands %}
+      <tr data-band="{{ band.key }}"{% if not band.enough %} title="Not enough data: fewer than {{ calibration.min_band }} applications"{% endif %}>
+        <td>{{ band.label }}</td>
+        <td class="text-end">{{ band.applications }}</td>
+        <td class="text-end">{{ band.answered }} <span class="calibration-share" data-column="answered">{{ share(band, "answered") }}</span></td>
+        <td class="text-end">{{ band.interview }} <span class="calibration-share" data-column="interview">{{ share(band, "interview") }}</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="small mt-1 mb-0{% if measure.follows is none %} muted{% endif %}" data-reading="{{ measure.key }}">{{ measure.reading }}</p>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="muted mb-0" id="calibration-none">No application old enough to count was sent up to the end of this period.</p>
+{% endif %}

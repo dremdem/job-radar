@@ -274,6 +274,35 @@ Under the chart, **the applications themselves**: date, company (a link to its a
 
 The 10 days are the limit [#110](https://github.com/dremdem/job-radar/issues/110) will turn into a setting.
 
+## Do the scores predict the answer
+
+The queue is sorted by the rule score, and Claude gives a match in % and a verdict. This section checks them against what happened: are the applications with a higher number answered more often? It is **advisory**: nothing changes the scoring or a prompt by itself.
+
+### What is counted
+
+- **Every application sent up to the end of the period**, not only the ones of the period: one period has too few answers to say anything. So the section grows from period to period, and the current one has everything.
+- **Without the applications younger than 10 days**: they have not had their time yet (the same limit as "waiting too long" in [Applications](#applications-of-the-period)). An application is what [Applications](#what-an-application-is) calls one, and an answer [what it calls an answer](#what-an-answer-is).
+- An application counts in a table when its number is known: it is tied to a vacancy, and the vacancy has a score, or an analysis by Claude. The line above each table says how many are covered.
+
+### The tables
+
+| Table | Bands |
+|---|---|
+| Rule score | under 5, 5 to 6.5, 6.5 to 8, 8 and up |
+| Claude's match | under 40%, 40 to 60%, 60 to 80%, 80% and up |
+| Claude's verdict | skip (you applied against it), maybe, apply |
+
+For each band: the applications, how many got **any answer** and how many reached an **interview step**, with the shares. A band with fewer than **10 applications** says "not enough data" instead of a percentage: a share of three applications is not a number to act on.
+
+### How to read it
+
+Under each table one sentence compares the highest band that has enough data with the lowest one:
+
+- "8 and up is answered more often than 5 to 6.5: 12.0% against 4.0%": the number points the right way.
+- "80% and up is answered no more often than 40 to 60%": the number does not separate what gets answered. Look at what it rewards: the weights of the rules, or what the prompt calls a match.
+
+The sentence compares two shares and makes no claim of significance: with a few dozen applications per band a difference of a few points is noise. Applying against a `skip` that gets answered as often as an `apply` says the verdict is too strict.
+
 ## Who is wanted
 
 The market by what the titles say: which roles, which seniority and which languages the vacancies of the period name. The section is **live**, like the other sections about the vacancies of a period.
@@ -472,6 +501,7 @@ Rules every chart follows:
 | `analytics/ignore_reasons.py` | The Ignore reasons section (live) |
 | `review/reasons.py` | One set of groups for the reasons given by hand, written by the rules and named by Claude |
 | `analytics/applications.py` | The Applications section (live) |
+| `analytics/calibration.py` | The Do the scores predict the answer section (live): applications by bands of the rule score, Claude's match and verdict, with the share answered |
 | `analytics/titles.py` | The Who is wanted section (live): the titles of a period by role, seniority and language, compared with the periods before |
 | `profile/titles.py`, `profile/titles.yaml` | The rules that read a title |
 | `analytics/technologies.py` | The Technologies section (live): the stored skill mentions of a period per technology, by role, with trends and pairs; the list behind each number |
@@ -482,4 +512,4 @@ Rules every chart follows:
 | `history/answers.py` | What an answer is, and which application it belongs to |
 | `web/routes/analytics.py`, `web/charts.py` | The page and the chart geometry |
 
-A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports; `composed=True` says a live section only reads the stored reports of the others, so the page does not mark it as counted now. Raise its `version` when a stored section counts something new. `own_trend=True` says the section compares itself with the periods before, so the page does not count it a second time for the period before.
+A section is a function `(session, period, tz) -> dict` that returns JSON-ready data, registered in `SECTIONS` with a key and a title, plus a template `_analytics_<key>.html` that draws it. `live=True` keeps it out of the stored reports; `composed=True` says a live section only reads the stored reports of the others, so the page does not mark it as counted now. Raise its `version` when a stored section counts something new. `self_contained=True` says the section needs no period before next to it (it compares itself with the periods before, or counts over all of them), so the page does not count it a second time for the period before.
