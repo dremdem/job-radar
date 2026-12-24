@@ -1,6 +1,6 @@
 # ADR 0003: several CVs, one chosen per vacancy
 
-- Status: proposed, 2026-12-24; accepted when this file is merged
+- Status: accepted, 2026-12-24
 - Issue: [#108](https://github.com/dremdem/job-radar/issues/108)
 - Builds on: the CV read by code and its check, the CV against the market and Claude's
   advice on it ([#107](https://github.com/dremdem/job-radar/issues/107))
@@ -30,24 +30,33 @@ check already shows), so every stored number can say which text it was counted a
 `JOB_RADAR_CV_PATH` keeps working. Alone, it is the only variant. With a folder next to
 it, it names the default variant. With one CV nothing changes anywhere.
 
-What the files cannot say (which variant is the default, which roles a variant is for)
-is a setting, edited on the Profile page and kept with the other settings in
-`app_settings`. No new table.
+What the files cannot say (which variant is the default, which one is the base, which
+roles a variant is for) is a setting, edited on the Profile page and kept with the other
+settings in `app_settings`. No new table.
 
 Why not the database: a CV is a document the owner edits by hand and keeps under their
 own version control; an editor in the app would be a worse one, and a copy in the
 database would be a second truth that goes stale.
 
-### 2. The default variant is the base; the others are checked against it
+### 2. One variant may be the base; the others are checked against it
 
-Job Radar does **not** generate variants. Each one is written by the user. The default
-variant is the **base**: the full record of the facts. Every other variant is expected
-to select from it and reword it, never to say more.
+Job Radar does **not** generate variants. Each one is written by the user.
 
-A check without a model, next to the CV check on the Profile page, lists for each
-variant what the base does not have: technologies of the skills dictionary the variant
-names and the base does not, and date ranges of the experience that are not in the
-base. It is a list to look at, not a gate: nothing is blocked.
+Two roles a variant can have, set apart on purpose:
+
+- The **default** variant is the one suggested when nothing better fits a vacancy, and
+  the one the sections that read "the CV" use until another is chosen.
+- The **base** is the full record of the facts: everything, in one file. Nobody is sent
+  it, an employer wants the relevant experience and not all of it. It is kept so the
+  others can be compared with it. Marking a base is **optional**, and it is suggested for
+  a vacancy only when it is also the default or carries the role of the title.
+
+With a base marked, every other variant is expected to select from it and reword it,
+never to say more. A check without a model, next to the CV check on the Profile page,
+lists for each variant what the base does not have: technologies of the skills
+dictionary the variant names and the base does not, and date ranges of the experience
+that are not in the base. It is a list to look at, not a gate: nothing is blocked.
+Without a base there is no such check and the variants are independent files.
 
 This keeps "don't invent facts" true for CVs too: a fact enters through the base, by
 the user's hand, and a variant that drifts from it is shown.
@@ -124,8 +133,8 @@ Each is its own issue, later:
 
 Four small PRs, each usable by itself:
 
-1. The variants: the folder, the setting (default, role tags), the list on the Profile
-   page with the check of each and the check against the base.
+1. The variants: the folder, the setting (default, base, role tags), the list on the
+   Profile page with the check of each and the check against the base.
 2. The choice: the suggestion, the selector on the card, the analysis that uses and
    stores the variant, the badge for a match made with another one.
 3. What was sent: Applied records the variant; the history of the vacancy and of the
@@ -133,12 +142,17 @@ Four small PRs, each usable by itself:
 4. Analytics: applications by variant with the minimum sample; the variant selector of
    the CV sections.
 
-## Open to the owner's word
+## Decided by the owner
 
-The decision above is a proposal. Three points where another answer is as easy to build:
+The proposal was accepted on 2026-12-24. Three points had another answer that was as
+easy to build; the first column is what was chosen.
 
-| Point | Proposed | The other way |
+| Point | Chosen | The other way |
 |---|---|---|
-| Where the default and the role tags are kept | `app_settings`, edited on the Profile page | In `profile.yaml`, which can be edited by hand and survives a new database |
+| Where the default, the base and the role tags are kept | `app_settings`, edited on the Profile page | In `profile.yaml`, which can be edited by hand and survives a new database |
 | Variants against the base | A check that lists what a variant has and the base does not | No check: the variants are independent files |
 | Applied | Records the variant in effect, no extra step | Asks which variant was sent every time |
+
+One change came out of the talk: the base is not the default. The full record is not
+what goes out with an application, so it is an optional mark of its own (section 2).
+Turning the Markdown into a PDF stays with the owner's own tools.
