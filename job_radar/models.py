@@ -447,6 +447,21 @@ class AnalyticsReport(Base):
         return self.data.get(self.VERSION_KEY, 1)
 
 
+class QueueSnapshot(Base):
+    """How many vacancies were in each state on one day, counted at the last sync or
+    server start of that day. Written as the days go, because the size of the queue on
+    a past day cannot be counted afterwards (docs/analytics.md#the-size-of-the-queue).
+    Recorded by ``analytics.dynamics``."""
+
+    __tablename__ = "queue_snapshots"
+
+    # a day of the machine's local zone
+    day: sa_orm.Mapped[dt.date] = sa_orm.mapped_column(primary_key=True)
+    # OpportunityState value -> number of vacancies
+    counts: sa_orm.Mapped[dict[str, int]] = sa_orm.mapped_column(sa.JSON)
+    recorded_at: sa_orm.Mapped[dt.datetime] = sa_orm.mapped_column(default=utcnow)
+
+
 class AppSetting(Base):
     """Settings edited on the Settings page, as JSON values. See docs/settings.md."""
 

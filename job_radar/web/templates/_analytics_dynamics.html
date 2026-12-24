@@ -16,6 +16,9 @@
 {% if dynamics.unknown %}
 <p class="small muted mt-1 mb-0" id="dynamics-unknown">? marks a period that ended before the action log started{% if log_start %} on {{ log_start.strftime("%d.%m.%Y") }}{% endif %}: its decisions were not recorded.</p>
 {% endif %}
+{% if dynamics.queue_unknown %}
+<p class="small muted mt-1 mb-0" id="dynamics-queue-note">The size of To review is written down at every sync and server start{% if dynamics.queue_since %}, since {{ dynamics.queue_since.strftime("%d.%m.%Y") }}{% endif %}: a ? there is a day or a period nobody recorded, and it cannot be counted afterwards.</p>
+{% endif %}
 <h3 class="chart-title">By day: {{ report.period.label }}</h3>
 <div class="chart-grid" id="dynamics-days">
   {% for one in dynamics.series %}
@@ -39,7 +42,7 @@
     <thead><tr><th>Day</th>{% for one in dynamics.series %}<th class="text-end">{{ one.label }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for name, values in dynamics.days %}
-    <tr><td>{{ name }}</td>{% for value in values %}<td class="text-end">{{ value }}</td>{% endfor %}</tr>
+    <tr><td>{{ name }}</td>{% for point in values %}<td class="text-end">{% if point.counted %}{{ point.value }}{% elif point.pending %}not yet{% else %}not recorded{% endif %}</td>{% endfor %}</tr>
     {% endfor %}
     </tbody>
   </table>

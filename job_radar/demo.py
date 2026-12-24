@@ -363,6 +363,11 @@ def remove_demo(session: sa_orm.Session) -> int:
                 models.AnalyticsReport.period_end >= first.date()
             )
         )
+        # The recorded sizes of the queue counted them as well, and a past day cannot be
+        # counted again: better not recorded than wrong.
+        session.execute(
+            sa.delete(models.QueueSnapshot).where(models.QueueSnapshot.day >= first.date())
+        )
     for model in (
         models.DescriptionAnalysis,
         models.ClaudeMessage,

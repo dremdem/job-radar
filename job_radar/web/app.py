@@ -25,6 +25,7 @@ import fastapi.responses as fastapi_responses
 
 import job_radar.ai.claude.analysis as claude_analysis
 import job_radar.ai.claude.runner as jr_claude_runner
+import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
 import job_radar.db as db
@@ -46,11 +47,13 @@ FAVICON = (pathlib.Path(__file__).parent / "favicon.svg").read_text()
 
 
 def _build_analytics(session_factory: cabc.Callable[[], t.Any]) -> None:
-    """Store the analytics reports of finished periods (docs/analytics.md). A failure here
-    must not keep the server from starting."""
+    """Store the analytics reports of finished periods and write down the size of the
+    queue today (docs/analytics.md). A failure here must not keep the server from
+    starting."""
     try:
         with session_factory() as session:
             analytics_reports.build_due(session)
+            analytics_dynamics.record(session)
     except Exception:
         logging.getLogger(__name__).exception("analytics: the reports were not built")
 

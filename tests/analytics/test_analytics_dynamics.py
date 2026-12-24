@@ -56,16 +56,20 @@ def test_an_empty_database_has_only_the_chosen_period(session):
     (row,) = data["periods"]
     assert row == {
         "start": "2026-12-21",
+        "end": "2026-12-28",
         "label": THIS_WEEK.label,
         "stored": False,
         "finished": False,
+        "queue": 0,
+        "queue_day": "2026-12-24",
         "new": 0,
         "decisions": 0,
         "applications": 0,
         "answers": 0,
         "rejections": 0,
     }
-    assert set(data["by_day"]) == set(analytics_dynamics.SERIES)
+    assert set(data["by_day"]) == {*analytics_dynamics.SERIES, analytics_dynamics.QUEUE}
+    assert (data["today"], data["queue_since"]) == ("2026-12-24", None)
     assert data["by_day"]["new"] == [[f"2026-12-{n}", 0] for n in range(21, 28)]
 
 
@@ -140,3 +144,74 @@ def test_decisions_before_the_action_log_are_not_recorded(session):
 def test_an_empty_action_log_leaves_the_decisions_at_zero(session):
     vacancy(session, "2026-12-15T10:00:00")
     assert [row["decisions"] for row in build(session)["periods"]] == [0, 0]
+
+
+def snapshots(session) -> list[models.QueueSnapshot]:
+    return list(session.scalars(sa.select(models.QueueSnapshot).order_by(models.QueueSnapshot.day)))
+
+
+def test_record_writes_the_states_of_today_once_a_day(session):
+    vacancy(session, "2026-12-22T10:00:00")
+    vacancy(session, "2026-12-22T11:00:00").state = models.OpportunityState.AUTO_IGNORE
+    session.commit()
+    analytics_dynamics.record(session, now=NOW, tz=dt.UTC)
+    (row,) = snapshots(session)
+    assert row.day == dt.date(2026, 12, 24)
+    assert row.counts == {"new": 1, "interested": 0, "ignore": 0, "applied": 0, "auto_ignore": 1}
+    # later on the same day: the numbers of the day are replaced
+    vacancy(session, "2026-12-24T06:00:00")
+    analytics_dynamics.record(session, now=NOW + dt.timedelta(hours=3), tz=dt.UTC)
+    (row,) = snapshots(session)
+    assert row.counts["new"] == 2
+    # the next day gets its own row
+    analytics_dynamics.record(session, now=NOW + dt.timedelta(days=1), tz=dt.UTC)
+    assert [one.day.day for one in snapshots(session)] == [24, 25]
+    assert analytics_dynamics.recorded_since(session) == dt.date(2026, 12, 24)
+
+
+def test_record_follows_the_local_day(session):
+    vacancy(session, "2026-12-22T10:00:00")
+    bangkok = dt.timezone(dt.timedelta(hours=7))
+    late = dt.datetime(2026, 12, 24, 20, tzinfo=dt.UTC)
+    assert analytics_dynamics.record(session, now=late, tz=bangkok).day == dt.date(2026, 12, 25)
+
+
+def test_nothing_is_recorded_on_a_database_without_vacancies(session):
+    assert analytics_dynamics.record(session, now=NOW, tz=dt.UTC) is None
+    assert snapshots(session) == []
+
+
+def snapshot(session, day: str, size: int) -> None:
+    session.add(models.QueueSnapshot(day=dt.date.fromisoformat(day), counts={"new": size}))
+    session.commit()
+
+
+def test_the_queue_of_a_period_is_its_last_recorded_day(session):
+    vacancy(session, "2026-12-01T10:00:00")
+    vacancy(session, "2026-12-22T10:00:00")
+    # the week of the 7th: recorded twice; the week of the 14th: recorded on Wednesday only
+    snapshot(session, "2026-12-10", 7)
+    snapshot(session, "2026-12-13", 9)
+    snapshot(session, "2026-12-16", 4)
+    # today's row is older than this moment: the current period is counted now
+    snapshot(session, "2026-12-24", 99)
+    rows = build(session)["periods"]
+    assert [(row["queue"], row["queue_day"]) for row in rows] == [
+        (None, None),
+        (9, "2026-12-13"),
+        (4, "2026-12-16"),
+        (2, "2026-12-24"),
+    ]
+
+
+def test_the_queue_by_day_is_recorded_days_then_today_then_nothing(session):
+    vacancy(session, "2026-12-22T10:00:00")
+    snapshot(session, "2026-12-22", 5)
+    data = build(session)
+    assert [size for _, size in data["by_day"]["queue"]] == [None, 5, None, 1, None, None, None]
+    assert data["queue_since"] == "2026-12-22"
+    # a past period has no today in it
+    snapshot(session, "2026-12-16", 3)
+    past = build(session, LAST_WEEK)
+    assert [size for _, size in past["by_day"]["queue"]] == [None, None, 3, None, None, None, None]
+    assert past["periods"][-1]["queue"] == 3

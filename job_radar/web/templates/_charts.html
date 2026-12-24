@@ -6,11 +6,11 @@
     {% for bar in chart.bars %}
     {% if bar.point.href %}<a href="{{ bar.point.href }}">{% endif %}
     <g class="chart-slot{% if bar.point.muted %} chart-muted{% endif %}">
-      <title>{{ bar.point.name }}: {% if bar.point.known %}{{ bar.point.value }} {{ unit }}{% else %}not recorded{% endif %}</title>
+      <title>{{ bar.point.name }}: {% if bar.point.counted %}{{ bar.point.value }} {{ unit }}{% elif bar.point.pending %}not yet{% else %}not recorded{% endif %}</title>
       <rect class="chart-hit" x="{{ bar.slot_x }}" y="0" width="{{ bar.slot_width }}" height="{{ chart.height }}"/>
       {% if bar.path %}<path class="chart-bar" d="{{ bar.path }}"/>{% endif %}
       {% if bar.show_value %}<text class="chart-value" x="{{ bar.center }}" y="{{ bar.y - 6 }}" text-anchor="middle">{{ bar.point.value }}</text>{% endif %}
-      {% if not bar.point.known %}<text class="chart-label chart-unknown" x="{{ bar.center }}" y="{{ chart.baseline - 6 }}" text-anchor="middle">?</text>{% endif %}
+      {% if not bar.point.known and not bar.point.pending %}<text class="chart-label chart-unknown" x="{{ bar.center }}" y="{{ chart.baseline - 6 }}" text-anchor="middle">?</text>{% endif %}
       {% if bar.point.axis %}<text class="chart-label" x="{{ bar.center }}" y="{{ chart.height - 6 }}" text-anchor="middle">{{ bar.point.axis }}</text>{% endif %}
     </g>
     {% if bar.point.href %}</a>{% endif %}
@@ -22,7 +22,7 @@
     <table class="table data-table table-sm">
       <thead><tr><th>{{ category }}</th><th class="text-end">{{ unit | capitalize }}</th></tr></thead>
       <tbody>
-      {% for point in chart.points %}<tr><td>{{ point.name }}</td><td class="text-end">{% if point.known %}{{ point.value }}{% else %}not recorded{% endif %}</td></tr>
+      {% for point in chart.points %}<tr><td>{{ point.name }}</td><td class="text-end">{% if point.counted %}{{ point.value }}{% elif point.pending %}not yet{% else %}not recorded{% endif %}</td></tr>
       {% endfor %}
       </tbody>
     </table>

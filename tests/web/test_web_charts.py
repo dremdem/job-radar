@@ -84,3 +84,11 @@ def test_a_chart_can_be_smaller_than_the_default():
     assert (chart.width, chart.height) == (360, 130)
     assert chart.baseline == 130 - web_charts.BOTTOM
     assert chart.bars[-1].slot_x + chart.bars[-1].slot_width <= 360.5
+
+
+def test_a_point_to_come_is_not_drawn_and_not_counted():
+    done = web_charts.Point("a", "a", 2)
+    to_come = web_charts.Point("b", "b", 0, known=False, pending=True)
+    chart = web_charts.bar_chart([done, to_come])
+    assert chart.bars[1].path == "" and chart.total == 2
+    assert done.counted and not to_come.counted

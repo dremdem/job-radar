@@ -124,7 +124,7 @@ The status next to the button lists the steps, one line each, updated while it w
 | ATS originals | The original posting of alert vacancies on the employer's ATS board: full description and real link ([ats.md](ats.md)) |
 | Descriptions | Starts the background **Descriptions** job, if enabled: LinkedIn ([linkedin-public-search.md](linkedin-public-search.md#the-descriptions-button-205)), then FDE Times ([fdetimes.md](fdetimes.md#descriptions)) |
 | AI analysis | Work mode, residence and stack with the local model ([ai.md](ai.md)) |
-| Analytics | Stores the report of every finished period that has none yet ([analytics.md](analytics.md#when-a-report-is-built)) |
+| Analytics | Stores the report of every finished period that has none yet, and writes down the size of the queue for today ([analytics.md](analytics.md#when-a-report-is-built)) |
 
 Each line shows the state:
 - `·` waiting;
