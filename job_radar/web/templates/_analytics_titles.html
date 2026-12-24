@@ -1,0 +1,65 @@
+{# Who is wanted: the vacancies of the period by what their titles say
+   (docs/analytics.md#who-is-wanted). `data` is this period; `titles` holds the roles with
+   their bars. #}
+{% macro change(row) %}{% if row.share_before is none %}—{% else %}{{ row.share_before }}%{% endif %}{% endmacro %}
+{% macro rising(row) %}{% if row.rising %} <span class="titles-rising" title="Its share is at least {{ titles.factor }} times the average of the periods before ({{ row.share_average }}%)">▲</span>{% endif %}{% endmacro %}
+{% if data.total %}
+<p class="small muted mb-2"><span data-titles="total">{{ data.total }}</span> vacanc{{ "y" if data.total == 1 else "ies" }} arrived in the period, auto-ignored ones included; <span data-titles="passed">{{ data.passed }}</span> passed the location and format rules. This is the market as your sources and searches show it, not the whole market.</p>
+<div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table reasons-table" id="titles-roles">
+  <thead><tr>
+    <th>Role</th><th class="reasons-bar-cell"></th><th class="text-end">Vacancies</th><th class="text-end">Share</th><th class="text-end" title="Share in the period before">Before</th>
+    <th class="text-end" title="Not auto-ignored for the location or the work format">Passed the rules</th><th class="text-end">Avg score</th><th class="text-end" title="Interested or applied now">Went on</th>
+  </tr></thead>
+  <tbody>
+  {% for role in titles.roles %}
+  <tr data-role="{{ role.key }}">
+    <td>{{ role.label }}{{ rising(role) }}</td>
+    <td class="reasons-bar-cell"><div class="reasons-bar" style="width: {{ role.width }}%" title="{{ role.label }}: {{ role.count }}"></div></td>
+    <td class="text-end"><span data-column="count">{{ role.count }}</span></td>
+    <td class="text-end"><span data-column="share">{{ role.share }}%</span></td>
+    <td class="text-end muted">{{ change(role) }}</td>
+    <td class="text-end"><span data-column="passed">{{ role.passed }}</span></td>
+    <td class="text-end">{{ role.score if role.score is not none else "—" }}</td>
+    <td class="text-end"><span data-column="went_on">{{ role.went_on }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="titles-pair">
+  {% for id, heading, rows in [("titles-seniority", "Seniority", data.seniority), ("titles-languages", "Main language", data.languages)] %}
+  <div>
+    <h3 class="chart-title">{{ heading }}</h3>
+    <div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table" id="{{ id }}">
+      <thead><tr><th>{{ heading }}</th><th class="text-end">Vacancies</th><th class="text-end">Share</th><th class="text-end" title="Share in the period before">Before</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+      <tr data-key="{{ row.key }}"{% if row.key == "none" %} class="muted"{% endif %}><td>{{ row.label }}{{ rising(row) }}</td><td class="text-end">{{ row.count }}</td><td class="text-end">{{ row.share }}%</td><td class="text-end muted">{{ change(row) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% endfor %}
+</div>
+<h3 class="chart-title">New and rising</h3>
+{% if not data.compared %}
+<p class="small muted mb-0" id="titles-rising-none">Nothing to compare with yet: no vacancies arrived in the {{ titles.previous }} periods before.</p>
+{% else %}
+<p class="small muted mb-2">Roles marked ▲ above and title words whose share of the vacancies is at least {{ titles.factor }} times their average over the {{ data.compared }} period{{ "" if data.compared == 1 else "s" }} before, on at least 3 vacancies.</p>
+{% if data.words %}
+<ul class="titles-words" id="titles-words">
+  {% for word in data.words %}<li data-word="{{ word.key }}"><b>{{ word.key }}</b> <span class="text-nowrap">{{ word.count }} · {{ word.share }}%</span> <span class="muted text-nowrap">was {{ word.share_average }}%</span></li>{% endfor %}
+</ul>
+{% else %}
+<p class="small muted mb-0" id="titles-words-none">No title word grew that much in this period.</p>
+{% endif %}
+{% endif %}
+{% if data.other_count %}
+<details class="mt-3" id="titles-other"><summary class="stat-note">{{ data.other_count }} title{{ "" if data.other_count == 1 else "s" }} no rule matches</summary>
+  <p class="small muted mb-1">Counted as Other. A kind that keeps coming back is worth a rule in <code>job_radar/profile/titles.yaml</code> (docs/analytics.md).</p>
+  <ul class="small mb-0 ps-3">{% for row in data.other %}<li><a href="/opportunities/{{ row.id }}">{{ row.title }}</a></li>{% endfor %}
+  {% if data.other_count > data.other | length %}<li class="muted">… {{ data.other_count - data.other | length }} more</li>{% endif %}</ul>
+</details>
+{% endif %}
+{% else %}
+<p class="muted mb-0">No vacancy arrived in this period.</p>
+{% endif %}

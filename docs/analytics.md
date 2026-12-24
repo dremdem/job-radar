@@ -271,6 +271,38 @@ Under the chart, **the applications themselves**: date, company (a link to its a
 
 The 10 days are the limit [#110](https://github.com/dremdem/job-radar/issues/110) will turn into a setting.
 
+## Who is wanted
+
+The market by what the titles say: which roles, which seniority and which languages the vacancies of the period name. The section is **live**, like the other sections about the vacancies of a period.
+
+It counts **every vacancy that arrived in the period, auto-ignored ones included**. The queue shows what is left after the rules; this section shows what was offered. The numbers describe the sources and searches you configured, not the whole market: with a search for Python the share of Python says more about the search than about the market, so read the shares against each other and against the periods before.
+
+### Roles
+
+| Column | Meaning |
+|---|---|
+| Vacancies, Share | How many titles of the period name the role, and the share of all that arrived |
+| Before | The share in the period before |
+| Passed the rules | How many of them were not auto-ignored for the location or the work format. A vacancy dropped by another rule (company history, language) passed these two |
+| Avg score | The average score of the vacancies that have one |
+| Went on | How many are Interested or Applied now |
+
+Roles are sorted by the number of vacancies. How a title becomes a role: [Titles](#titles).
+
+### Seniority and main language
+
+Two small tables with the same Vacancies, Share and Before columns. Seniority goes from the lowest to the highest, with "Not stated" last; the eight most frequent languages are listed, with "Not named" last.
+
+### New and rising
+
+A role, a seniority, a language or a **title word** is rising (▲) when its share of the vacancies is at least 1.5 times its average share over the four periods before, on at least 3 vacancies of this period. Shares are compared, not counts, so an unfinished current period can be read against whole ones. A period without vacancies is left out of the average; with nothing before, nothing is called rising.
+
+Title words are the words of the titles in lower case, each once per title, without the words every title has (senior, engineer, developer, remote and the like). They catch what the roles cannot: a new kind of title appears as a word ("agentic", "fde") before it has a rule.
+
+### Titles no rule matches
+
+Counted as Other and listed under the tables (the first 50), each with a link to the vacancy. A kind that keeps coming back is worth a [rule](#how-to-add-a-rule).
+
 ## Titles
 
 Who is wanted is read from the vacancy title: its **role**, its **seniority** and its **main language**. The rules are data, in `job_radar/profile/titles.yaml`, next to the [skills dictionary](skills.md#the-dictionary).
@@ -338,6 +370,8 @@ Rules every chart follows:
 | `analytics/ignore_reasons.py` | The Ignore reasons section (live) |
 | `review/reasons.py` | One set of groups for the reasons given by hand, written by the rules and named by Claude |
 | `analytics/applications.py` | The Applications section (live) |
+| `analytics/titles.py` | The Who is wanted section (live): the titles of a period by role, seniority and language, compared with the periods before |
+| `profile/titles.py`, `profile/titles.yaml` | The rules that read a title |
 | `history/sent.py` | What an application is: confirmed applications and vacancies marked applied, joined |
 | `history/answers.py` | What an answer is, and which application it belongs to |
 | `web/routes/analytics.py`, `web/charts.py` | The page and the chart geometry |

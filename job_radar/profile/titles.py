@@ -175,7 +175,15 @@ def language(title: str, rules: Rules = RULES) -> str | None:
     return None
 
 
-def parse(title: str, rules: Rules = RULES) -> Title:
-    """A title read into role, seniority and main language."""
+@functools.lru_cache(maxsize=65536)
+def _parsed(text: str) -> Title:
+    return Title(role(text), seniority(text), language(text))
+
+
+def parse(title: str | None, rules: Rules | None = None) -> Title:
+    """A title read into role, seniority and main language. With the rules of the package
+    the answer is remembered: the same titles come again with every period counted."""
     text = " ".join(str(title or "").split())
+    if rules is None:
+        return _parsed(text)
     return Title(role(text, rules), seniority(text, rules), language(text, rules))

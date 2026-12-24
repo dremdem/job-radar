@@ -27,6 +27,7 @@ import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.sources as analytics_sources
+import job_radar.analytics.titles as analytics_titles
 import job_radar.analytics.totals as analytics_totals
 import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
@@ -74,6 +75,8 @@ SECTIONS: list[Section] = [
     Section("sources", "Sources", analytics_sources.build, live=True),
     Section("ignore_reasons", "Ignore reasons", analytics_ignore_reasons.build, live=True),
     Section("applications", "Applications of the period", analytics_applications.build, live=True),
+    # the market after the search: every vacancy that arrived, by what its title says
+    Section("titles", "Who is wanted", analytics_titles.build, live=True),
 ]
 
 
