@@ -15,6 +15,7 @@ import sqlalchemy.orm as sa_orm
 import job_radar.config as config
 import job_radar.db as db
 import job_radar.jobs.pipeline as jobs_pipeline
+import job_radar.profile.cv as profile_cv
 import job_radar.profile.home as profile_home
 import job_radar.profile.stack as profile_stack
 import job_radar.web.app as web_app
@@ -32,11 +33,13 @@ def profile_path(tmp_path, monkeypatch) -> pathlib.Path:
     return path
 
 
-@pytest.fixture
-def cv_path(tmp_path) -> pathlib.Path:
-    """Where the web client's CV is read from: a file that is not there until a test
-    writes it, never the developer's own CV."""
-    return tmp_path / "cv.md"
+@pytest.fixture(autouse=True)
+def cv_path(tmp_path, monkeypatch) -> pathlib.Path:
+    """Where the CV is read from in tests (the same file the web client uses): a file
+    that is not there until a test writes it, never the developer's own CV."""
+    path = tmp_path / "cv.md"
+    monkeypatch.setattr(profile_cv, "_path", lambda: path)
+    return path
 
 
 @pytest.fixture(autouse=True)

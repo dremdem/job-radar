@@ -434,6 +434,40 @@ The first five places are the advice of the period. A technology that was not am
 
 Without a profile nothing is known, so everything is ranked, Python included: the section says so and links to `/profile`.
 
+## Your CV against the market
+
+The words the vacancies of the period ask for, looked up in the text of your CV ([cv.md](cv.md)). Counted when the page is opened, against the CV as it is now: fix a line, reload, and it is gone from the list. No model is asked here; Claude's keywords are the ones its analyses of the period's vacancies already stored. Without `JOB_RADAR_CV_PATH` the section only says so.
+
+A name is looked for as the [skills dictionary](skills.md#the-dictionary) looks for it in a vacancy, so `Postgres` in the CV counts as PostgreSQL.
+
+### Coverage
+
+One line: how many of the **20 technologies asked most** in the period the CV names. It is the quickest reading of the section: 17 of 20 needs no work, 8 of 20 does.
+
+### Asked, and not in the CV
+
+What the [Technologies](#technologies) section counts for the period (the stored mentions of the vacancies with a description that was read), without what the CV names. An entry needs **3 vacancies** to be listed, and each list has at most 10 rows, the most asked first.
+
+| List | What is in it | What to do with it |
+|---|---|---|
+| **Known, but not in the CV** | Anything your [profile](ai.md#stack-vs-your-cv) calls known | The easy fix: the skill is there, the word is not. Add it where it is true |
+| **Not known, and not in the CV** | Technologies the profile lists as learnable or not at all | Nothing to add honestly yet: it is the [What to learn](#what-to-learn) list seen from the CV. The column says how the profile lists each |
+| **Practices, soft skills and domains** | The other categories of the dictionary, in one line | Words like "CI/CD" or "mentoring": worth a look when one of them is true of you and missing |
+
+A **blocker** of the profile is never listed as missing: you chose not to go there. The section says how many were left out.
+
+Every row has the share of the vacancies with a description that name it, how many of them require it, and ▲ when it is [rising](#trend). The name leads to the vacancies behind the number.
+
+### Claude's keywords
+
+Every analysis by Claude ends with `cv_keywords`: the words of that vacancy worth having in the CV ([claude.md](claude.md)). Here they are counted over the vacancies that arrived in the period (the latest finished analysis speaks for a vacancy), spelled as the dictionary spells them when it has them, and looked up in the CV. Listed: the keywords **not in the CV** that at least **2 vacancies** gave, at most 15, the most frequent first. The line under the list says how many analyses were counted and how many frequent keywords the CV already has.
+
+These are Claude's words about single vacancies, read against the CV it had then: a keyword stays on the list until the CV text names it.
+
+### In the CV, hardly asked
+
+The technologies the CV names that under **2%** of the period's described vacancies ask for, the least asked first, at most 10. It is not advice to delete: a rare skill can be the reason somebody writes to you. It says where the CV spends words the market of this period did not look for.
+
 ## Titles
 
 Who is wanted is read from the vacancy title: its **role**, its **seniority** and its **main language**. The rules are data, in `job_radar/profile/titles.yaml`, next to the [skills dictionary](skills.md#the-dictionary).
@@ -507,6 +541,8 @@ Rules every chart follows:
 | `analytics/technologies.py` | The Technologies section (live): the stored skill mentions of a period per technology, by role, with trends and pairs; the list behind each number |
 | `analytics/learning.py` | The What to learn section (live): the technologies the profile lacks, ranked by demand, trend, what they would unlock and the profile level |
 | `analytics/advice.py` | The conclusion by Claude for a finished period: the numbers it gets, the prompt, the stored answer |
+| `analytics/cv.py` | The Your CV against the market section (live): what the period asks for and the CV text lacks, Claude's keywords, what the CV names and the period hardly asks |
+| `profile/cv.py` | The CV file read by code, and how a name is looked for in it ([cv.md](cv.md)) |
 | `analytics/trends.py` | The rule of rising and falling shares, used by Who is wanted and Technologies |
 | `history/sent.py` | What an application is: confirmed applications and vacancies marked applied, joined |
 | `history/answers.py` | What an answer is, and which application it belongs to |

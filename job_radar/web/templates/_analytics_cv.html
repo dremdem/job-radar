@@ -1,0 +1,71 @@
+{# Your CV against the market: what the vacancies of the period ask for and the text of
+   the CV lacks (docs/analytics.md#your-cv-against-the-market). `data` is the section;
+   `cv` holds the limits it was counted with and the link to the list behind a number. #}
+{% macro rows(found, level) %}
+  {% for row in found %}
+  <tr data-technology="{{ row.name }}">
+    <td><a href="{{ cv.href }}&amp;technology={{ row.name | urlencode }}">{{ row.name }}</a>{% if row.rising %} <span class="titles-rising" title="Rising against the periods before">▲</span>{% endif %}</td>
+    <td class="text-end"><span data-column="share">{{ row.share }}%</span> <span class="muted">· {{ row.count }}</span></td>
+    <td class="text-end">{{ row.required }}</td>
+    {% if level %}<td><span class="pill pill-{{ row.level }}">{{ "not listed" if row.level == "unknown" else row.level }}</span></td>{% endif %}
+  </tr>
+  {% endfor %}
+{% endmacro %}
+{% if not data.cv %}
+<p class="muted mb-0" id="cv-none">No CV to read: set <code>JOB_RADAR_CV_PATH</code> to a Markdown file in <code>.env</code> (docs/cv.md).</p>
+{% elif not data.total %}
+<p class="muted mb-0" id="cv-nothing">Nothing to compare the CV with yet: no vacancy of this period has a description that was read.</p>
+{% else %}
+<p class="mb-2" id="cv-coverage">The CV names <b><span data-cv="named">{{ data.coverage.named }}</span> of the {{ data.coverage.of }}</b> technologies asked most in this period.
+  <span class="small muted">Read as the file is now (version <code>{{ data.digest }}</code>), against {{ data.total }} vacanc{{ "y" if data.total == 1 else "ies" }} with a description; no model is asked. The check of the CV itself is on <a href="/profile#cv-check">Profile</a>.</span></p>
+{% if not data.profile %}
+<p class="small mb-2" id="cv-no-profile">There is no profile yet, so nothing counts as known. List what you know on <a href="/profile">Profile</a>.</p>
+{% endif %}
+<div class="titles-pair cv-lists">
+  <div>
+    <h3 class="chart-title">Known, but not in the CV <span class="muted">· the easy fix</span></h3>
+    {% if data.easy %}
+    <div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table" id="cv-easy">
+      <thead><tr><th>Asked for</th><th class="text-end" title="The share of the vacancies with a description that name it">Share</th><th class="text-end" title="Vacancies that require it">Required</th></tr></thead>
+      <tbody>{{ rows(data.easy, false) }}</tbody>
+    </table></div>
+    {% if data.easy_more %}<p class="small muted mt-1 mb-0">And {{ data.easy_more }} more, asked less.</p>{% endif %}
+    {% else %}
+    <p class="small muted mb-0" id="cv-easy-none">Nothing: the CV names everything known that at least {{ cv.min }} vacancies ask for.</p>
+    {% endif %}
+  </div>
+  <div>
+    <h3 class="chart-title">Not known, and not in the CV</h3>
+    {% if data.lacking %}
+    <div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table" id="cv-lacking">
+      <thead><tr><th>Technology</th><th class="text-end" title="The share of the vacancies with a description that name it">Share</th><th class="text-end" title="Vacancies that require it">Required</th><th>In profile</th></tr></thead>
+      <tbody>{{ rows(data.lacking, true) }}</tbody>
+    </table></div>
+    <p class="small muted mt-1 mb-0">{% if data.lacking_more %}And {{ data.lacking_more }} more, asked less. {% endif %}Nothing to add honestly yet: these are ranked in <a href="#section-learning">What to learn</a>.{% if data.blockers %} <span id="cv-blockers">{{ data.blockers }} blocker{{ "" if data.blockers == 1 else "s" }} of the profile left out.</span>{% endif %}</p>
+    {% else %}
+    <p class="small muted mb-0" id="cv-lacking-none">Nothing: every technology at least {{ cv.min }} vacancies ask for is in the CV or known.{% if data.blockers %} <span id="cv-blockers">{{ data.blockers }} blocker{{ "" if data.blockers == 1 else "s" }} of the profile left out.</span>{% endif %}</p>
+    {% endif %}
+  </div>
+</div>
+{% if data.other %}
+<p class="small mt-2 mb-0" id="cv-other"><b>Practices, soft skills and domains asked and not in the CV:</b> {% for row in data.other %}<a href="{{ cv.href }}&amp;technology={{ row.name | urlencode }}">{{ row.name }}</a> <span class="muted">{{ row.share }}%</span>{{ ", " if not loop.last }}{% endfor %}</p>
+{% endif %}
+<h3 class="chart-title">Claude's keywords, not in the CV</h3>
+{% if data.keywords %}
+<ul class="titles-words" id="cv-keywords">
+  {% for row in data.keywords %}<li data-keyword="{{ row.keyword }}">{{ row.keyword }} <span class="muted">{{ row.count }}</span></li>{% endfor %}
+</ul>
+<p class="small muted mt-1 mb-0">Words Claude called worth having in the CV, in the analyses of {{ data.analysed }} vacanc{{ "y" if data.analysed == 1 else "ies" }} that arrived in this period; the number is how many of them gave the word, from {{ cv.keyword_min }} up.{% if data.keywords_in_cv %} <span id="cv-keywords-in">{{ data.keywords_in_cv }} more frequent keyword{{ "" if data.keywords_in_cv == 1 else "s" }} the CV already has.</span>{% endif %}</p>
+{% elif data.analysed %}
+<p class="small muted mb-0" id="cv-keywords-none">Nothing: no keyword that {{ cv.keyword_min }} of the {{ data.analysed }} analyses of this period gave is missing from the CV.</p>
+{% else %}
+<p class="small muted mb-0" id="cv-keywords-none">No vacancy of this period has a finished analysis by Claude.</p>
+{% endif %}
+<h3 class="chart-title">In the CV, hardly asked</h3>
+{% if data.rare %}
+<p class="small mb-0" id="cv-rare">{% for row in data.rare %}{{ row.name }} <span class="muted">{% if row.count %}{{ row.share }}% · {{ row.count }}{% else %}never{% endif %}</span>{{ ", " if not loop.last }}{% endfor %}
+  <span class="muted d-block mt-1">Of the {{ data.named }} technologies the CV names, the ones under {{ cv.rare_share }}% of this period's vacancies. Not advice to delete: a rare skill can be the reason somebody writes to you.</span></p>
+{% else %}
+<p class="small muted mb-0" id="cv-rare-none">Nothing: every technology the CV names is asked by {{ cv.rare_share }}% of this period's vacancies or more.</p>
+{% endif %}
+{% endif %}

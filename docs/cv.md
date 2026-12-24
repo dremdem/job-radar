@@ -7,6 +7,7 @@ Job Radar reads one CV: the Markdown file named by `JOB_RADAR_CV_PATH` in `.env`
 | Claude's analysis of a vacancy | The match, the gaps and the keywords ([claude.md](claude.md#what-claude-gets)) |
 | Claude's conclusion on what to learn | What in the CV backs a recommendation up ([analytics.md](analytics.md#the-conclusion-by-claude)) |
 | The check on the Profile page | This page: no model, only code |
+| The analytics section **Your CV against the market** | What the vacancies of a period ask for and the CV does not name ([analytics.md](analytics.md#your-cv-against-the-market)) |
 
 Without the setting every reader says that no CV is configured, and nothing else changes.
 
