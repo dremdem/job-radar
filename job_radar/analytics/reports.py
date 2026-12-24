@@ -25,6 +25,7 @@ import sqlalchemy.orm as sa_orm
 import job_radar.analytics.applications as analytics_applications
 import job_radar.analytics.calibration as analytics_calibration
 import job_radar.analytics.cv as analytics_cv
+import job_radar.analytics.cv_variants as analytics_cv_variants
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.learning as analytics_learning
@@ -88,6 +89,14 @@ SECTIONS: list[Section] = [
         "calibration",
         "Do the scores predict the answer",
         analytics_calibration.build,
+        live=True,
+        self_contained=True,
+    ),
+    # and the same applications by the CV that went out with each
+    Section(
+        "cv_variants",
+        "Which CV gets answers",
+        analytics_cv_variants.build,
         live=True,
         self_contained=True,
     ),

@@ -274,6 +274,10 @@ Under the chart, **the applications themselves**: date, company (a link to its a
 
 The 10 days are the limit [#110](https://github.com/dremdem/job-radar/issues/110) will turn into a setting.
 
+### By the CV sent
+
+When an application of the period has its CV on record ([cv.md](cv.md#what-went-out-with-an-application)), the table gets a **CV** column and a small table above it counts the period by the CV sent: sent, answered, interview. Applications without a record stand in the row **unknown**. These are counts only: one period has too few applications for a share. The shares are in [Which CV gets answers](#which-cv-gets-answers).
+
 ## Do the scores predict the answer
 
 The queue is sorted by the rule score, and Claude gives a match in % and a verdict. This section checks them against what happened: are the applications with a higher number answered more often? It is **advisory**: nothing changes the scoring or a prompt by itself.
@@ -283,6 +287,7 @@ The queue is sorted by the rule score, and Claude gives a match in % and a verdi
 - **Every application sent up to the end of the period**, not only the ones of the period: one period has too few answers to say anything. So the section grows from period to period, and the current one has everything.
 - **Without the applications younger than 10 days**: they have not had their time yet (the same limit as "waiting too long" in [Applications](#applications-of-the-period)). An application is what [Applications](#what-an-application-is) calls one, and an answer [what it calls an answer](#what-an-answer-is).
 - An application counts in a table when its number is known: it is tied to a vacancy, and the vacancy has a score, or an analysis by Claude. The line above each table says how many are covered.
+- **A match is about one CV.** When the CV that went out is on record, Claude's match and verdict are taken from the latest analysis that read **that** CV. An application whose analyses all read another CV is left out of the two Claude tables, and the section says how many were. Without a record the latest analysis counts, as before. An analysis made before there were several CVs read the default one ([cv.md](cv.md#the-cv-of-a-vacancy)).
 
 ### The tables
 
@@ -302,6 +307,23 @@ Under each table one sentence compares the highest band that has enough data wit
 - "80% and up is answered no more often than 40 to 60%": the number does not separate what gets answered. Look at what it rewards: the weights of the rules, or what the prompt calls a match.
 
 The sentence compares two shares and makes no claim of significance: with a few dozen applications per band a difference of a few points is noise. Applying against a `skip` that gets answered as often as an `apply` says the verdict is too strict.
+
+## Which CV gets answers
+
+With several CVs ([cv.md](cv.md#several-cvs)) the question is which of them brings answers. The section counts the applications by the CV that went out with each ([cv.md](cv.md#what-went-out-with-an-application)).
+
+- Like the section above it counts **every application sent up to the end of the period**, without the ones younger than 10 days.
+- One row per CV on record, most applications first: the applications, how many got any answer, how many reached an interview step.
+- **unknown** is a row of its own under them: the applications with no CV on record (found in the mail, or sent before Job Radar kept the record). It is never part of a comparison.
+- A CV with fewer than **25 applications** shows "not enough data" instead of a share.
+
+The sentence under the table compares the CVs that have enough data, the most answered with the least answered:
+
+- "data is answered 2.4 times as often as backend: 19.4% against 8.1%": a difference worth a look.
+- "No difference of two times or more between the CVs": under two times is **not called a difference**. With 25 applications one answer more or less moves the share by four points.
+- "Not enough data to compare": fewer than two CVs have 25 applications.
+
+It is a count and not an experiment: the CVs go to different roles, so a difference can come from the role as much as from the text. Nothing here changes a suggestion.
 
 ## Who is wanted
 
@@ -558,6 +580,7 @@ Rules every chart follows:
 | `review/reasons.py` | One set of groups for the reasons given by hand, written by the rules and named by Claude |
 | `analytics/applications.py` | The Applications section (live) |
 | `analytics/calibration.py` | The Do the scores predict the answer section (live): applications by bands of the rule score, Claude's match and verdict, with the share answered |
+| `analytics/cv_variants.py` | The Which CV gets answers section (live): applications by the CV that went out with each, with the share answered and the reading |
 | `analytics/titles.py` | The Who is wanted section (live): the titles of a period by role, seniority and language, compared with the periods before |
 | `profile/titles.py`, `profile/titles.yaml` | The rules that read a title |
 | `analytics/technologies.py` | The Technologies section (live): the stored skill mentions of a period per technology, by role, with trends and pairs; the list behind each number |

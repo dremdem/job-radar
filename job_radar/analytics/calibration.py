@@ -6,9 +6,11 @@ leaves out the ones too young to have an answer, and groups the rest three ways:
 rule score of the vacancy, by the match Claude gave it and by Claude's verdict. For each
 band it counts the applications, the ones that got any answer and the ones that reached
 an interview step; a band with fewer than ``MIN_BAND`` applications gets no shares.
-``reading`` puts the comparison of the highest and the lowest band into one sentence. The
-section is advisory: nothing here changes a score or a prompt. It is live, and it counts
-over all periods up to the chosen one, so it needs no period before next to it. See
+A match is about one CV, so Claude's numbers come from the analysis that read the CV
+that went out with the application (``Analyses``). ``reading`` puts the comparison of
+the highest and the lowest band into one sentence. The section is advisory: nothing here
+changes a score or a prompt. It is live, and it counts over all periods up to the chosen
+one, so it needs no period before next to it. See
 docs/analytics.md#do-the-scores-predict-the-answer.
 
 Usage:
@@ -26,6 +28,8 @@ import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.trends as analytics_trends
 import job_radar.history.answers as history_answers
 import job_radar.models as models
+import job_radar.profile.variants as profile_variants
+import job_radar.review.cv as review_cv
 
 # A band with fewer applications says "not enough data" instead of a share.
 MIN_BAND = 10
@@ -53,21 +57,47 @@ def _band(value: float, bands: list[tuple[str, str, float | None]]) -> str:
     return next(key for key, _, lowest in reversed(bands) if lowest is None or value >= lowest)
 
 
-def _claude(session: sa_orm.Session, opportunity_ids: set[int]) -> dict[int, dict[str, t.Any]]:
-    """The result of the latest finished analysis by Claude per vacancy."""
-    found: dict[int, dict[str, t.Any]] = {}
+class Analyses(t.NamedTuple):
+    """The finished analyses by Claude of the vacancies applied to: per vacancy the
+    result of the latest one, and the result of the latest one per CV it read."""
+
+    latest: dict[int, dict[str, t.Any]]
+    by_cv: dict[int, dict[str | None, dict[str, t.Any]]]
+
+    def of(self, opportunity_id: int | None, cv: str | None) -> dict[str, t.Any] | None:
+        """The result that speaks about an application: the latest analysis that read
+        the CV sent; when no CV is on record, the latest one."""
+        if opportunity_id is None:
+            return None
+        if cv is None:
+            return self.latest.get(opportunity_id)
+        return self.by_cv.get(opportunity_id, {}).get(cv)
+
+    def other_cv(self, opportunity_id: int | None, cv: str | None) -> bool:
+        """An analysis is there, and none of them read the CV sent."""
+        return self.of(opportunity_id, cv) is None and opportunity_id in self.latest
+
+
+def _claude(session: sa_orm.Session, opportunity_ids: set[int]) -> Analyses:
+    """The finished analyses of these vacancies. A run made before there were several
+    CVs has no name stored: it read the default one and counts as such."""
+    found = Analyses({}, {})
     if not opportunity_ids:
         return found
-    for opportunity_id, result in session.execute(
-        sa.select(models.ClaudeAnalysis.opportunity_id, models.ClaudeAnalysis.result)
+    default = profile_variants.default(*review_cv.files(session))
+    for analysis in session.scalars(
+        sa.select(models.ClaudeAnalysis)
         .where(
             models.ClaudeAnalysis.state == "done",
             models.ClaudeAnalysis.opportunity_id.in_(opportunity_ids),
         )
         .order_by(models.ClaudeAnalysis.id)
     ):
-        if isinstance(result, dict):
-            found[opportunity_id] = result
+        if not isinstance(analysis.result, dict):
+            continue
+        found.latest[analysis.opportunity_id] = analysis.result
+        name = review_cv.made_with(analysis, default.name if default else None)
+        found.by_cv.setdefault(analysis.opportunity_id, {})[name] = analysis.result
     return found
 
 
@@ -145,12 +175,14 @@ def build(
     )
     claude = _claude(session, ids)
     by_score, by_match, by_verdict = [], [], []
+    other_cv = 0
     for one in ripe:
         opportunity_id = one.sent.opportunity_id
         if opportunity_id in scores:
             by_score.append((_band(scores[opportunity_id], SCORE_BANDS), one))
-        result = claude.get(opportunity_id) if opportunity_id is not None else None
+        result = claude.of(opportunity_id, one.sent.cv)
         if result is None:
+            other_cv += claude.other_cv(opportunity_id, one.sent.cv)
             continue
         match, verdict = result.get("match"), result.get("verdict")
         if isinstance(match, int | float):
@@ -160,6 +192,8 @@ def build(
     return {
         "sent": len(ripe),
         "young": len(every) - len(ripe),
+        # analysed, but with another CV than the one that went out
+        "other_cv": other_cv,
         "measures": [
             _measure(
                 "score", "Rule score", [(key, label) for key, label, _ in SCORE_BANDS], by_score
