@@ -1,8 +1,9 @@
 """Analytics reports: the sections, and their stored results for finished periods.
 
 ``SECTIONS`` is the registry: each ``Section`` has a key, a title and a function that
-counts its numbers for a ``Period``; a ``live`` section is never stored, and a raised
-``version`` makes the stored rows count again. ``compute`` runs them live. ``build``
+counts its numbers for a ``Period``; a ``live`` section is never stored (a ``composed``
+one reads the stored reports of the others instead), and a raised ``version`` makes the
+stored rows count again. ``compute`` runs them live. ``build``
 stores the result of a finished period in ``AnalyticsReport``, once per section;
 ``build_due`` does that for every finished period that has no report yet (the server
 calls it on start, the sync as its last step). ``load`` gives the page a ``Report``: the
@@ -22,6 +23,7 @@ import sqlalchemy.exc as sa_exc
 import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.applications as analytics_applications
+import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.sources as analytics_sources
@@ -29,11 +31,12 @@ import job_radar.analytics.totals as analytics_totals
 import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
 
-# How many past periods the first run stores at most.
-BACKFILL = 12
+# How many past periods the first run stores at most: the 12 the page's picker lists and
+# the 11 before the oldest of them, which its Dynamics section draws.
+BACKFILL = 23
 
 # Where a stored row keeps the version of its section; rows without it are version 1.
-VERSION_KEY = "_version"
+VERSION_KEY = models.AnalyticsReport.VERSION_KEY
 Build = cabc.Callable[
     [sa_orm.Session, analytics_periods.Period, dt.tzinfo | None], dict[str, t.Any]
 ]
@@ -53,14 +56,20 @@ class Section:
     # Raised when the section counts something new: a stored row of a lower version is
     # counted again by ``build`` and is not shown by ``load``.
     version: int = 1
+    # A live section put together from the stored reports of other sections: on a stored
+    # report the page does not mark it as counted from the data as it is now.
+    composed: bool = False
 
     def current(self, row: models.AnalyticsReport | None) -> bool:
         """Whether this stored row holds what the section counts now."""
-        return row is not None and row.data.get(VERSION_KEY, 1) >= self.version
+        return row is not None and row.version >= self.version
 
 
 SECTIONS: list[Section] = [
-    Section("totals", "Totals", analytics_totals.build, version=analytics_totals.VERSION),
+    Section(
+        analytics_totals.KEY, "Totals", analytics_totals.build, version=analytics_totals.VERSION
+    ),
+    Section("dynamics", "Dynamics", analytics_dynamics.build, live=True, composed=True),
     Section("vacancies", "Vacancies of the period", analytics_vacancies.build, live=True),
     Section("sources", "Sources", analytics_sources.build, live=True),
     Section("ignore_reasons", "Ignore reasons", analytics_ignore_reasons.build, live=True),

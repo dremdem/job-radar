@@ -1,0 +1,47 @@
+{# The Dynamics section (docs/analytics.md#dynamics): `dynamics` has two small charts per
+   number, by period and by day, and the same numbers as tables. #}
+{% if dynamics.empty %}
+<p class="muted mb-0" id="dynamics-empty">Nothing to draw yet: nothing has happened in {% if dynamics.periods | length > 1 %}these periods{% else %}this period{% endif %}.</p>
+{% else %}
+<h3 class="chart-title">By {{ dynamics.length }}{% if dynamics.periods | length > 1 %}: the last {{ dynamics.periods | length }}{% endif %}</h3>
+<p class="small muted mb-1">{% if dynamics.periods | length > 1 %}The last bar is {{ report.period.label }}{% if is_current %}, not over yet{% endif %}; a click on another bar opens its report.{% else %}Only {{ report.period.label }} so far: the periods before it had no vacancies.{% endif %}</p>
+<div class="chart-grid" id="dynamics-periods">
+  {% for one in dynamics.series %}
+  <div data-dynamics="{{ one.key }}">
+    <div class="chart-cap">{{ one.label }}</div>
+    {{ charts.bars(one.periods, one.label ~ " by " ~ dynamics.length, one.unit, table=false) }}
+  </div>
+  {% endfor %}
+</div>
+{% if dynamics.unknown %}
+<p class="small muted mt-1 mb-0" id="dynamics-unknown">? marks a period that ended before the action log started{% if log_start %} on {{ log_start.strftime("%d.%m.%Y") }}{% endif %}: its decisions were not recorded.</p>
+{% endif %}
+<h3 class="chart-title">By day: {{ report.period.label }}</h3>
+<div class="chart-grid" id="dynamics-days">
+  {% for one in dynamics.series %}
+  <div data-dynamics-days="{{ one.key }}">
+    <div class="chart-cap">{{ one.label }}</div>
+    {{ charts.bars(one.days, one.label ~ " by day", one.unit, table=false) }}
+  </div>
+  {% endfor %}
+</div>
+<details class="chart-table dynamics-table">
+  <summary>Table</summary>
+  <table class="table data-table table-sm" id="dynamics-table">
+    <thead><tr><th>{{ dynamics.length | capitalize }}</th>{% for one in dynamics.series %}<th class="text-end">{{ one.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in dynamics.periods %}
+    <tr><td>{{ row.label }}{% if not row.finished %} · so far{% endif %}</td>{% for one in dynamics.series %}<td class="text-end">{% if row[one.key] is none %}not recorded{% else %}{{ row[one.key] }}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <table class="table data-table table-sm">
+    <thead><tr><th>Day</th>{% for one in dynamics.series %}<th class="text-end">{{ one.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for name, values in dynamics.days %}
+    <tr><td>{{ name }}</td>{% for value in values %}<td class="text-end">{{ value }}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endif %}

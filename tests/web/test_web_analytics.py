@@ -6,6 +6,9 @@ in Settings changes the picker (docs/analytics.md).
 import datetime as dt
 import re
 
+import sqlalchemy as sa
+
+import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.dedup as dedup
@@ -87,13 +90,106 @@ def test_a_bad_or_future_period_shows_the_current_one(client):
         assert "The current period, counted live" in text
 
 
-def test_chart_has_a_bar_per_day_with_a_tooltip_and_a_table(client, session):
-    vacancy(session, dt.datetime.now(dt.UTC))
+def test_dynamics_section_without_data(client):
     text = client.get("/analytics").text
-    assert text.count('class="chart-slot"') == 7
-    assert text.count('class="chart-bar"') == 1
-    assert ": 1 vacancies</title>" in text
-    assert "<summary>Table</summary>" in text
+    assert 'id="section-dynamics"' in text
+    assert 'id="dynamics-empty"' in text
+    assert '<g class="chart-slot' not in text
+
+
+def test_dynamics_draws_every_number_by_period_and_by_day(client, session):
+    now = dt.datetime.now(dt.UTC)
+    vacancy(session, now)
+    vacancy(session, now - dt.timedelta(days=7))
+    text = client.get("/analytics").text
+    assert 'id="dynamics-empty"' not in text
+    for key in analytics_dynamics.SERIES:
+        assert f'data-dynamics="{key}"' in text
+        assert f'data-dynamics-days="{key}"' in text
+    # two periods and seven days for each of the five numbers
+    assert text.count('<g class="chart-slot') == 5 * 2 + 5 * 7
+    # the period before is drawn quieter and opens its report; the chosen one is neither
+    link = f'<a href="/analytics?period={last_week().start.isoformat()}#section-dynamics">'
+    assert text.count(link) == 5
+    assert text.count('class="chart-slot chart-muted"') == 5
+    assert f"{analytics_periods.current('week').label}, so far: 1 vacancies</title>" in text
+    assert f"{last_week().label}: 1 vacancies</title>" in text
+    assert 'id="dynamics-table"' in text
+    assert 'id="dynamics-unknown"' not in text
+
+
+def test_dynamics_of_a_past_period_ends_with_it(client, session):
+    now = dt.datetime.now(dt.UTC)
+    vacancy(session, now)
+    vacancy(session, now - dt.timedelta(days=7))
+    analytics_reports.build(session, last_week())
+    text = client.get(f"/analytics?period={last_week().start.isoformat()}").text
+    # drawn from the stored reports: not marked as counted now, unlike the cohort sections
+    heading = re.search(r'id="section-dynamics">\s*<h2[^>]*>(.*?)</h2>', text, re.S).group(1)
+    assert "counted from the data as it is now" not in heading
+    assert text.count("counted from the data as it is now") >= 4
+    # one period only: the first vacancy arrived in it, and nothing after it is shown
+    assert text.count('<g class="chart-slot') == 5 * 1 + 5 * 7
+    assert "#section-dynamics" not in text
+
+
+def test_dynamics_says_which_decisions_were_not_recorded(client, session):
+    now = dt.datetime.now(dt.UTC)
+    vacancy(session, now - dt.timedelta(days=14))
+    opportunity = session.scalar(sa.select(models.Opportunity))
+    session.add(
+        models.UserAction(
+            opportunity_id=opportunity.id,
+            from_state=models.OpportunityState.NEW,
+            to_state=models.OpportunityState.IGNORE,
+            created_at=now,
+        )
+    )
+    session.commit()
+    text = client.get("/analytics").text
+    assert 'id="dynamics-unknown"' in text
+    assert text.count(": not recorded</title>") == 2
+    assert text.count('class="chart-label chart-unknown"') == 2
+    assert text.count('<td class="text-end">not recorded</td>') == 2
+
+
+def test_period_points_end_with_the_chosen_period():
+    rows = [
+        {"start": "2026-12-07", "label": "7-13 Dec 2026", "finished": True, "new": 3},
+        {"start": "2026-12-14", "label": "14-20 Dec 2026", "finished": True, "new": None},
+        {"start": "2026-12-21", "label": "21-27 Dec 2026", "finished": False, "new": 2},
+    ]
+    first, unknown, last = routes_analytics.period_points(rows, "new")
+    assert (first.axis, first.name, first.value) == ("7.12", "7-13 Dec 2026", 3)
+    assert first.href == "/analytics?period=2026-12-07#section-dynamics" and first.muted
+    assert (unknown.value, unknown.known) == (0, False)
+    assert (last.axis, last.name) == ("21.12", "21-27 Dec 2026, so far")
+    assert last.href == "" and not last.muted and last.known
+
+
+def test_period_points_name_every_second_of_many_and_months_by_name():
+    weeks = [
+        {"start": f"2026-{month:02d}-01", "label": "x", "finished": True, "new": 0}
+        for month in range(1, 13)
+    ]
+    assert [p.axis for p in routes_analytics.period_points(weeks, "new")] == [
+        axis for month in range(2, 13, 2) for axis in ("", f"1.{month:02d}")
+    ]
+    months = routes_analytics.period_points(weeks[-3:], "new", months=True)
+    assert [p.axis for p in months] == ["Oct", "Nov", "Dec"]
+
+
+def test_day_points_of_a_narrow_chart_name_one_week_and_number_two():
+    week = [[f"2026-12-{n}", 0] for n in range(14, 21)]
+    assert routes_analytics.day_points(week, narrow=True)[0].axis == "Mon 14"
+    two = [[f"2026-12-{n}", 0] for n in range(14, 28)]
+    assert [p.axis for p in routes_analytics.day_points(two, narrow=True)][:3] == ["14", "15", "16"]
+    assert routes_analytics.day_points(two)[0].axis == "Mon 14"
+
+
+def test_every_period_of_the_picker_has_stored_periods_for_its_dynamics():
+    needed = routes_analytics.PICKER + analytics_dynamics.PERIODS - 1
+    assert needed <= analytics_reports.BACKFILL
 
 
 def test_demo_data_fills_the_page(client, session):

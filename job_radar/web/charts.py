@@ -1,7 +1,8 @@
 """Geometry of the charts the web UI draws as inline SVG.
 
 ``bar_chart`` turns a list of ``Point`` values into a ``BarChart``: where each bar sits,
-its rounded outline, which values are printed and what the tooltip says. The templates
+its rounded outline, which values are printed and what the tooltip says. A point can
+carry a link, be drawn quieter than the others, or be unknown (no bar, a "?"). The templates
 only write the numbers out (``_charts.html``), so no chart library and no script is
 needed and the layout is covered by tests. See docs/analytics.md#charts.
 
@@ -30,6 +31,12 @@ class Point:
     axis: str
     name: str
     value: int
+    # where a click on the bar's column leads, if anywhere
+    href: str = ""
+    # False for a number nobody recorded: drawn as "?", never as a zero
+    known: bool = True
+    # drawn quieter, so the points that are not are the ones looked at
+    muted: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -67,7 +74,7 @@ class BarChart:
 
     @property
     def total(self) -> int:
-        return sum(bar.point.value for bar in self.bars)
+        return sum(bar.point.value for bar in self.bars if bar.point.known)
 
 
 def _outline(x: float, y: float, width: float, baseline: float) -> str:
@@ -87,14 +94,19 @@ def bar_chart(points: list[Point], width: int = WIDTH, height: int = HEIGHT) -> 
         return BarChart(width, height, baseline, [])
     slot = width / len(points)
     bar_width = round(min(MAX_BAR, slot * 0.6), 1)
-    top = max(point.value for point in points)
+    top = (
+        max(point.value for point in points if point.known)
+        if any(point.known for point in points)
+        else 0
+    )
     scale = (baseline - TOP) / top if top > 0 else 0.0
-    highest = next((n for n, point in enumerate(points) if point.value == top), 0)
+    highest = next((n for n, point in enumerate(points) if point.known and point.value == top), 0)
     bars = []
     for n, point in enumerate(points):
         x = round(slot * n + (slot - bar_width) / 2, 1)
         y = round(baseline - point.value * scale, 1)
-        show = point.value > 0 and (len(points) <= LABEL_ALL or n == highest)
-        path = _outline(x, y, bar_width, baseline) if point.value > 0 else ""
+        drawn = point.known and point.value > 0
+        show = drawn and (len(points) <= LABEL_ALL or n == highest)
+        path = _outline(x, y, bar_width, baseline) if drawn else ""
         bars.append(Bar(point, round(slot * n, 1), round(slot, 1), x, y, bar_width, path, show))
     return BarChart(width, height, baseline, bars)

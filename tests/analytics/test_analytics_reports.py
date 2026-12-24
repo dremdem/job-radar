@@ -101,12 +101,12 @@ def test_build_due_goes_back_to_the_first_vacancy(session):
     assert [row.data["new"] for row in stored(session)] == [1, 0, 0]
 
 
-def test_build_due_stores_at_most_the_latest_twelve(session):
+def test_build_due_stores_at_most_the_latest_ones(session):
     vacancy(session, dt.datetime(2026, 1, 5, 10, tzinfo=dt.UTC))
     built = analytics_reports.build_due(session, now=NOW, tz=dt.UTC)
-    assert len(built) == analytics_reports.BACKFILL == 12
+    assert len(built) == analytics_reports.BACKFILL == 23
     assert built[-1] == LAST_WEEK
-    assert built[0].start == dt.date(2026, 9, 28)
+    assert built[0].start == dt.date(2026, 7, 13)
 
 
 def test_build_due_follows_the_period_setting(session):
