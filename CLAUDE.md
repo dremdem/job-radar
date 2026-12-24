@@ -30,6 +30,7 @@ The packages of `job_radar` are ordered; a module imports only from lines below 
 ```
 web  cli
 jobs  demo
+analytics
 sources
 ai  history
 review
@@ -39,8 +40,9 @@ dedup
 models  db  config  mail
 ```
 
-- `web/`: the UI. `app.py` wires, `routes/` has one router per feature, `context.py` builds what templates show, `templating.py` the Jinja environment, `deps.py` the route dependencies. `cli.py` is the other entry point.
+- `web/`: the UI. `app.py` wires, `routes/` has one router per feature, `context.py` builds what templates show, `templating.py` the Jinja environment, `deps.py` the route dependencies, `charts.py` the geometry of the SVG charts. `cli.py` is the other entry point.
 - `jobs/`: background work: `pipeline.py` (every sync step), `sync_job.py`, `description_job.py`. `demo.py` fills a demo database.
+- `analytics/`: reports per period: `periods.py`, `reports.py` (the sections and the stored reports), one module per section. It only reads what the layers below stored.
 - `sources/`: everything that brings vacancies and mail in: `gmail/`, `linkedin/`, `hh/`, `telegram/`, `boards/`, `manual.py`; shared `titles.py` and `http.py`. A new source goes here.
 - `ai/`: `local/` (Ollama), `claude/` (Claude Code), `skills.py`.
 - `history/`: what happened with a company: applications, rejections, contacts.
