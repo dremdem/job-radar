@@ -226,7 +226,7 @@ data:
   - {name: Excel, pattern: '\bExcel\b', case: true}
   - {name: Web scraping, pattern: '\b(?:web[\s-])?scrap(?:ing|ers?)\b|\bcrawl(?:ing|ers?)\b|парсинг\w*|парсер\w*'}
   - {name: Statistics, pattern: '\bstatistic(?:s|al)\b|статистик\w+'}
-  - {name: A/B testing, pattern: '\bA/B[\s-]test\w*|\bexperimentation\b'}
+  - {name: A/B testing, pattern: '(?<![\w/])A/B(?![\w/])|\bexperimentation\b|\bsplit[\s-]test\w*|сплит[\s-]тест\w*'}
 
 ai_ml:
   - {name: PyTorch, what: PyTorch, parent: Python, gap: true}
