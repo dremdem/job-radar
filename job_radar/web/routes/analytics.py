@@ -33,6 +33,7 @@ import job_radar.analytics.ignore_reasons as analytics_ignore_reasons
 import job_radar.analytics.periods as analytics_periods
 import job_radar.analytics.reports as analytics_reports
 import job_radar.analytics.sources as analytics_sources
+import job_radar.analytics.titles as analytics_titles
 import job_radar.analytics.totals as analytics_totals
 import job_radar.analytics.vacancies as analytics_vacancies
 import job_radar.models as models
@@ -370,6 +371,20 @@ def ignore_reasons_context(data: dict[str, t.Any], before: dict[str, t.Any]) -> 
     }
 
 
+def titles_context(data: dict[str, t.Any]) -> dict[str, t.Any]:
+    """What the Who is wanted section draws: each role with its bar, in % of the largest
+    role."""
+    top = max((role["count"] for role in data["roles"]), default=0)
+    return {
+        "roles": [
+            role | {"width": round(100 * role["count"] / top, 1) if top else 0.0}
+            for role in data["roles"]
+        ],
+        "previous": analytics_titles.PREVIOUS,
+        "factor": analytics_titles.RISING_FACTOR,
+    }
+
+
 def _chosen(session: sa_orm.Session, period: str) -> tuple[str, analytics_periods.Period, bool]:
     """The length from Settings, the period that contains the day asked for (the current
     one for a bad or future day) and whether it is the current one."""
@@ -432,6 +447,7 @@ def analytics_page(
         "ignore_reasons": ignore_reasons_context(
             report.data["ignore_reasons"], previous.data["ignore_reasons"]
         ),
+        "titles": titles_context(report.data["titles"]),
         "applications": applications_context(
             report.data["applications"], previous.data["applications"]
         ),

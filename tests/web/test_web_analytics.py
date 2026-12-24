@@ -626,3 +626,42 @@ def test_ignore_reasons_section_shows_the_groups_and_the_disagreements(client, s
     assert '<div class="stat-value" data-disagree="applied_after_skip">1</div>' in text
     assert f'<a href="/opportunities/{liked.id}">Liked anyway</a>' in text
     assert '<div class="stat-value" data-disagree="ignored_after_apply">0</div>' in text
+
+
+def test_titles_section_without_vacancies(client):
+    text = client.get("/analytics").text
+    assert 'id="section-titles"' in text
+    section = text.split('id="section-titles"')[1]
+    assert "Who is wanted" in section
+    assert "No vacancy arrived in this period." in section
+
+
+def test_titles_section_shows_roles_seniority_languages_and_unmatched_titles(client, session):
+    now = dt.datetime.now(dt.UTC)
+    company = dedup.get_or_create_company(session, "Acme")
+    for title, state in [
+        ("Senior Python Developer", models.OpportunityState.APPLIED),
+        ("Senior Backend Engineer", models.OpportunityState.NEW),
+        ("AI Engineer", models.OpportunityState.NEW),
+        ("Chef de partie", models.OpportunityState.NEW),
+    ]:
+        session.add(models.Opportunity(title=title, company=company, state=state, created_at=now))
+    session.commit()
+
+    section = client.get("/analytics").text.split('id="section-titles"')[1]
+    assert '<span data-titles="total">4</span> vacancies arrived' in section
+    backend = section.split('data-role="backend"')[1].split("</tr>")[0]
+    assert '<span data-column="count">2</span>' in backend
+    assert '<span data-column="share">50.0%</span>' in backend
+    assert '<span data-column="went_on">1</span>' in backend
+    assert 'style="width: 100.0%"' in backend
+    assert 'data-role="ml_ai"' in section and 'data-role="other"' in section
+    seniority = section.split('id="titles-seniority"')[1].split("</table>")[0]
+    assert 'data-key="senior"' in seniority and "Not stated" in seniority
+    languages = section.split('id="titles-languages"')[1].split("</table>")[0]
+    assert 'data-key="Python"' in languages
+    # nothing arrived before: no trend is claimed
+    assert 'id="titles-rising-none"' in section
+    other = section.split('id="titles-other"')[1]
+    assert "1 title no rule matches" in other and "Chef de partie" in other
+    assert "titles.yaml" in other
