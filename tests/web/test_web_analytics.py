@@ -901,3 +901,64 @@ def test_learning_section_says_what_is_new_against_the_period_before(client, ses
     assert "Rust" in gone and "Go" not in gone
     # without a profile nothing is known: the page says so
     assert 'id="learning-no-profile"' in section and 'href="/profile"' in section
+
+
+def advice(session, period: analytics_periods.Period, data: dict) -> None:
+    session.add(
+        models.AnalyticsReport(
+            period_start=period.start, period_end=period.end, kind="advice", data=data
+        )
+    )
+    session.commit()
+
+
+def test_learning_section_shows_the_conclusion_by_claude(client, session):
+    week = last_week()
+    one = described(session, "Backend Engineer", {"Kafka": "required", "Rust": None}, 1)
+    one.created_at = week.bounds()[0] + dt.timedelta(hours=12)
+    recommendations = [
+        {"technology": "Kafka", "why": "Every vacancy asks.", "step": "weeks", "cv": "Queues."},
+        {"technology": "Rust", "why": "Named often.", "step": "months", "cv": ""},
+    ]
+    done = {
+        "state": "done",
+        "summary": "Kafka first.",
+        "recommendations": recommendations,
+        "model": "sonnet",
+        "prompt_version": "1",
+        "cost_usd": 0.0412,
+        "attempts": 1,
+    }
+    advice(session, week, done)
+    before = analytics_periods.previous("week", week)
+    advice(session, before, {"state": "done", "recommendations": [{"technology": "Rust"}]})
+
+    text = client.get(f"/analytics?period={week.start.isoformat()}").text
+    block = text.split('id="learning-advice"')[1].split("</section>")[0]
+    assert "Kafka first." in block
+    kafka = block.split('data-recommendation="Kafka"')[1].split("</li>")[0]
+    assert "Every vacancy asks." in kafka and "a step of weeks" in kafka
+    assert "In the CV: Queues." in kafka
+    # not recommended in the period before
+    assert 'class="learning-new"' in kafka
+    rust = block.split('data-recommendation="Rust"')[1].split("</li>")[0]
+    assert "learning-new" not in rust and "In the CV" not in rust
+    assert "sonnet" in block and "prompt 1" in block and "$0.04" in block
+
+
+def test_learning_section_says_when_there_is_no_conclusion(client, session):
+    week = last_week()
+    one = described(session, "Backend Engineer", {"Kafka": "required"}, 1)
+    one.created_at = week.bounds()[0] + dt.timedelta(hours=12)
+    described(session, "Backend Engineer", {"Kafka": "required"}, 2)
+    session.commit()
+
+    current = client.get("/analytics").text.split('id="learning-advice"')[1]
+    assert "once the period is over" in current.split("</section>")[0]
+    finished = f"/analytics?period={week.start.isoformat()}"
+    assert 'id="learning-advice-none"' in client.get(finished).text
+
+    advice(session, week, {"state": "failed", "error": "no answer in 600 s", "attempts": 2})
+    block = client.get(finished).text.split('id="learning-advice"')[1].split("</section>")[0]
+    assert "no answer in 600 s" in block and "2 of 3" in block
+    assert "tried again at the next sync" in block

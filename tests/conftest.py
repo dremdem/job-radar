@@ -14,6 +14,7 @@ import sqlalchemy.orm as sa_orm
 
 import job_radar.config as config
 import job_radar.db as db
+import job_radar.jobs.pipeline as jobs_pipeline
 import job_radar.profile.home as profile_home
 import job_radar.profile.stack as profile_stack
 import job_radar.web.app as web_app
@@ -29,6 +30,13 @@ def profile_path(tmp_path, monkeypatch) -> pathlib.Path:
     path = tmp_path / "profile.yaml"
     monkeypatch.setattr(profile_home, "_profile_path", lambda: path)
     return path
+
+
+@pytest.fixture(autouse=True)
+def no_claude_cli(monkeypatch) -> None:
+    """A sync in a test never starts the real Claude Code, even where it is installed:
+    the conclusion on what to learn is tested with a fake runner."""
+    monkeypatch.setattr(jobs_pipeline, "claude_cli", lambda settings: None)
 
 
 @pytest.fixture

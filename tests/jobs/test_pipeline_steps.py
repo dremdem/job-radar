@@ -163,3 +163,111 @@ def test_sync_stores_the_skills_of_new_descriptions(tmp_path, database_url, engi
     assert step(jobs_pipeline.run_sync(config_, lambda _line: None)).summary == "up to date"
     with db.make_session_factory(engine)() as session:
         assert session.scalar(sa.select(sa.func.count()).select_from(models.OpportunitySkill)) == 6
+
+
+def advice_setup(session):
+    """A period that just ended, with something to rank."""
+    import datetime as dt
+
+    import mention_fakes
+
+    import job_radar.analytics.periods as analytics_periods
+
+    week = analytics_periods.previous("week", analytics_periods.current("week"))
+    one = mention_fakes.add(session, "Backend Engineer", {"Kafka": "required"}, times=3)
+    for vacancy in session.query(type(one)):
+        vacancy.created_at = week.bounds()[0] + dt.timedelta(hours=12)
+    session.commit()
+    return week
+
+
+ADVICE = {
+    "summary": "Kafka.",
+    "recommendations": [{"technology": "Kafka", "why": "All ask.", "step": "weeks", "cv": ""}],
+}
+
+
+def test_the_analytics_step_lets_claude_write_the_conclusion(tmp_path, session, database_url):
+    """With Claude available the step asks once for the period that just ended, with the
+    model and language of the Claude settings and the CV
+    (docs/analytics.md#the-conclusion-by-claude)."""
+    import claude_fakes
+
+    import job_radar.ai.claude.analysis as claude_analysis
+    import job_radar.ai.claude.runner as claude_runner
+    import job_radar.analytics.advice as analytics_advice
+
+    week = advice_setup(session)
+    cv = tmp_path / "cv.md"
+    cv.write_text("Eight years of Python.")
+    claude_analysis.save_claude_settings(
+        session, claude_analysis.ClaudeSettings(model="opus", language="English")
+    )
+    runner = claude_fakes.FakeRunner([claude_runner.Reply("", ADVICE, None, 0.1)])
+    config_ = settings(tmp_path, database_url, cv_path=cv)
+    lines = []
+
+    jobs_pipeline.write_advice(session, config_, lines.append, runner)
+    assert lines == [f"analytics: Claude wrote the conclusion on what to learn of {week.label}"]
+    (call,) = runner.calls
+    assert call["model"] == "opus" and "English" in call["system"]
+    assert "Eight years of Python." in call["prompt"]
+    assert analytics_advice.load(session, week).data["state"] == "done"
+    # written: the next sync asks nothing
+    jobs_pipeline.write_advice(session, config_, lines.append, runner)
+    assert len(runner.calls) == 1 and len(lines) == 1
+
+
+def test_the_conclusion_is_not_asked_when_claude_is_off_or_capped(tmp_path, session, database_url):
+    import datetime as dt
+
+    import claude_fakes
+
+    import job_radar.ai.claude.analysis as claude_analysis
+    import job_radar.models as models
+
+    advice_setup(session)
+    runner = claude_fakes.FakeRunner([])
+    lines = []
+    off = settings(tmp_path, database_url, claude_worker=False)
+    jobs_pipeline.write_advice(session, off, lines.append, runner)
+    # Claude Code is not installed: nothing to say about it at every sync
+    jobs_pipeline.write_advice(session, settings(tmp_path, database_url), lines.append)
+    assert lines == []
+
+    claude_analysis.save_claude_settings(session, claude_analysis.ClaudeSettings(daily_cap=1))
+    vacancy = session.query(models.Opportunity).first()
+    session.add(
+        models.ClaudeAnalysis(
+            opportunity_id=vacancy.id,
+            state="done",
+            model="sonnet",
+            prompt_version="1",
+            started_at=dt.datetime.now(dt.UTC),
+        )
+    )
+    session.commit()
+    jobs_pipeline.write_advice(session, settings(tmp_path, database_url), lines.append, runner)
+    assert lines == [
+        "analytics: the conclusion on what to learn waits, Claude's daily cap is reached"
+    ]
+    assert runner.calls == []
+
+
+def test_a_failed_conclusion_is_reported_by_the_step(tmp_path, session, database_url):
+    import claude_fakes
+
+    import job_radar.ai.claude.runner as claude_runner
+
+    week = advice_setup(session)
+    errors = [claude_runner.ClaudeError("boom"), claude_runner.ClaudeError("usage limit")]
+    runner = claude_fakes.FakeRunner(errors)
+    lines = []
+    config_ = settings(tmp_path, database_url)
+
+    jobs_pipeline.write_advice(session, config_, lines.append, runner)
+    jobs_pipeline.write_advice(session, config_, lines.append, runner)
+    assert lines == [
+        f"analytics: no conclusion on what to learn of {week.label}: boom",
+        "analytics: the conclusion on what to learn waits for Claude's usage limit",
+    ]

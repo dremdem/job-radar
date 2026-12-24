@@ -1,11 +1,11 @@
 {# What to learn: the technologies the profile lacks, ranked (docs/analytics.md#what-to-learn).
-   `data` is this period; `learning` holds the rows with their bars and what is new
-   against the period before. #}
+   `data` is this period; `learning` holds the rows with their bars, what is new
+   against the period before and Claude's conclusion (`learning.advice`). #}
 {% if data.total and learning.rows %}
 {% if not data.profile %}
 <p class="small mb-2" id="learning-no-profile">There is no profile yet, so nothing counts as known and everything is ranked. List what you know on <a href="/profile">Profile</a>.</p>
 {% endif %}
-<p class="small muted mb-2">The technologies the <span data-learning="total">{{ data.total }}</span> vacanc{{ "y" if data.total == 1 else "ies" }} with a description name and your profile does not list as known, by points. The first {{ learning.advice }} are the advice of the period.</p>
+<p class="small muted mb-2">The technologies the <span data-learning="total">{{ data.total }}</span> vacanc{{ "y" if data.total == 1 else "ies" }} with a description name and your profile does not list as known, by points. The first {{ learning.advised }} are the advice of the period.</p>
 <div class="table-wrap sources-wrap"><table class="table data-table mb-0 sources-table reasons-table" id="learning-ranking">
   <thead><tr>
     <th class="text-end">#</th><th>Technology</th><th class="reasons-bar-cell"></th><th class="text-end">Points</th>
@@ -39,3 +39,24 @@
 {% else %}
 <p class="muted mb-0" id="learning-none">Nothing to rank yet: no vacancy of this period has a description that was read.</p>
 {% endif %}
+{% set advice = learning.advice %}
+<div id="learning-advice">
+<h3 class="chart-title">Conclusion by Claude</h3>
+{% if advice.state == "done" %}
+{% if advice.summary %}<p class="mb-2">{{ advice.summary }}</p>{% endif %}
+<ol class="learning-advice mb-2">
+  {% for item in advice["items"] %}
+  <li data-recommendation="{{ item.technology }}"><b>{{ item.technology }}</b>{% if item.new %} <span class="learning-new" title="Not in the conclusion of the period before">new</span>{% endif %} <span class="muted">· a step of {{ item.step }}</span>
+    <div>{{ item.why }}</div>
+    {% if item.cv %}<div class="small muted">In the CV: {{ item.cv }}</div>{% endif %}</li>
+  {% endfor %}
+</ol>
+<p class="small muted mb-0">Written {{ advice.built_at | local("%d.%m.%Y %H:%M") }} by {{ advice.model }}, prompt {{ advice.prompt_version }}{% if advice.cost_usd is not none %}, ${{ "%.2f" | format(advice.cost_usd) }}{% endif %}, from the numbers of the period as they were then; the ranking above is counted now. Only technologies of the ranking are recommended.</p>
+{% elif advice.state == "failed" %}
+<p class="small muted mb-0">Claude could not write the conclusion of this period ({{ advice.attempts }} of {{ advice.tries }} tries): {{ advice.error }}.{% if advice.attempts < advice.tries %} It is tried again at the next sync.{% endif %}</p>
+{% elif advice.state == "current" %}
+<p class="small muted mb-0">Written once the period is over, at the first sync after it, when Claude Code is available.</p>
+{% else %}
+<p class="small muted mb-0" id="learning-advice-none">No conclusion was written for this period: one is written only for the period that just ended, when Claude Code is available.</p>
+{% endif %}
+</div>
