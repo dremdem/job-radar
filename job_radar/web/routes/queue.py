@@ -16,6 +16,7 @@ import job_radar.history.contacts as history_contacts
 import job_radar.history.rejections as history_rejections
 import job_radar.models as models
 import job_radar.review.auto_ignore as review_auto_ignore
+import job_radar.review.cv as review_cv
 import job_radar.review.notes as review_notes
 import job_radar.review.undo as review_undo
 import job_radar.sources.manual as sources_manual
@@ -72,7 +73,7 @@ def set_state(
     session.commit()
     # the vacancy page: redraw its buttons only
     if source == "page":
-        context = {"o": opportunity, "states": web_context.manual_states()}
+        context = web_context.page_state_context(session, opportunity)
         return web_templating.templates.TemplateResponse(request, "_page_state.html", context)
     # the inbox panel (#158)
     if source == "panel":
@@ -85,6 +86,29 @@ def set_state(
     )
     context["show_row"] = states is None or opportunity.state in states
     return web_templating.templates.TemplateResponse(request, "_row_and_tabs.html", context)
+
+
+@router.post(
+    "/opportunities/{opportunity_id}/cv-sent", response_class=fastapi_responses.HTMLResponse
+)
+def correct_cv_sent(
+    request: fastapi.Request,
+    opportunity_id: int,
+    session: web_deps.SessionDep,
+    variant: t.Annotated[str, fastapi.Form()] = "",
+) -> fastapi_responses.HTMLResponse:
+    # Your own word on which CV went out with the application; empty: unknown
+    # (docs/cv.md#what-went-out-with-an-application).
+    opportunity = web_context.get_opportunity(session, opportunity_id)
+    if opportunity.state is not models.OpportunityState.APPLIED:
+        raise fastapi.HTTPException(status_code=409, detail="The vacancy is not applied")
+    known = {found.name for found in review_cv.files(session).variants}
+    if variant and variant not in known | {opportunity.cv_sent}:
+        raise fastapi.HTTPException(status_code=422, detail="No such CV")
+    if (variant or None) != opportunity.cv_sent:
+        review_cv.correct_sent(session, opportunity, variant)
+    context = {"o": opportunity, "cv_sent": web_context.cv_sent_context(session, opportunity)}
+    return web_templating.templates.TemplateResponse(request, "_cv_sent.html", context)
 
 
 @router.get("/undo")
@@ -248,7 +272,7 @@ def add_opportunity_note(
         raise fastapi.HTTPException(status_code=422, detail=str(e)) from e
     # the vacancy page: show the new state
     if source == "page":
-        context = {"o": opportunity, "states": web_context.manual_states()}
+        context = web_context.page_state_context(session, opportunity)
         return web_templating.templates.TemplateResponse(request, "_page_state.html", context)
     if source == "panel":
         return web_context.panel_response(

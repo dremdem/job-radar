@@ -1,0 +1,16 @@
+{# The CV that went out with the application, and its correction
+   (docs/cv.md#what-went-out-with-an-application). The box is always there, so the state
+   buttons of the vacancy page can fill and empty it out of band. #}
+<div id="cv-sent"{% if cv_sent_oob %} hx-swap-oob="true"{% endif %}>
+  {% if cv_sent %}
+  <form class="cv-choice small" hx-post="/opportunities/{{ o.id }}/cv-sent" hx-trigger="change" hx-target="#cv-sent" hx-swap="outerHTML">
+    <label for="cv-sent-variant"><b>CV sent</b> with this application:</label>
+    <select id="cv-sent-variant" name="variant" class="form-select form-select-sm" data-sent="{{ cv_sent.name or '' }}">
+      <option value=""{% if not cv_sent.name %} selected{% endif %}>unknown</option>
+      {% if cv_sent.lost %}<option value="{{ cv_sent.name }}" selected>{{ cv_sent.name }} (file gone)</option>{% endif %}
+      {% for name in cv_sent.names %}<option value="{{ name }}"{% if name == cv_sent.name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <span class="muted" id="cv-sent-note">{% if cv_sent.version %}recorded when you marked it applied, version {{ cv_sent.version }}{% elif cv_sent.name %}no version recorded{% else %}nothing was recorded; pick it if you remember{% endif %}</span>
+  </form>
+  {% endif %}
+</div>

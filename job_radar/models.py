@@ -192,6 +192,11 @@ class Opportunity(Base):
     # the CV chosen for this vacancy, by the name of the variant; empty: as suggested
     # (docs/cv.md#the-cv-of-a-vacancy)
     cv_variant: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(128))
+    # the CV that went out with the application: the variant in effect when you marked
+    # the vacancy applied, and the version of its file then; the version is empty after
+    # a correction by hand (docs/cv.md#what-went-out-with-an-application)
+    cv_sent: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(128))
+    cv_sent_version: sa_orm.Mapped[str | None] = sa_orm.mapped_column(sa.String(12))
 
     company: sa_orm.Mapped[Company] = sa_orm.relationship(back_populates="opportunities")
     source_records: sa_orm.Mapped[list["SourceRecord"]] = sa_orm.relationship(

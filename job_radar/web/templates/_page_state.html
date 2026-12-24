@@ -6,3 +6,4 @@
   {% endfor %}
   <span class="small muted">now: <b>{{ o.state.value }}</b></span>
 </p>
+{% if cv_sent_oob %}{% include "_cv_sent.html" %}{% endif %}

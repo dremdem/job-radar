@@ -22,6 +22,7 @@ import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
 import job_radar.models as models
+import job_radar.review.cv as review_cv
 import job_radar.review.notes as review_notes
 
 # How each state reads in the confirmation, as on the buttons and tabs.
@@ -68,6 +69,10 @@ def change_state(
     """
     action = _before(opportunity, state)
     session.add(action)
+    applied = models.OpportunityState.APPLIED
+    if state is applied and opportunity.state is not applied:
+        # which CV went out with it (docs/cv.md#what-went-out-with-an-application)
+        review_cv.record_sent(session, opportunity)
     opportunity.state = state
     opportunity.state_changed_at = dt.datetime.now(dt.UTC)
     opportunity.auto_ignore_reason = None
@@ -134,6 +139,10 @@ def undo(session: sa_orm.Session, action_id: int) -> models.Opportunity:
             f"The vacancy is {STATE_LABELS[opportunity.state]} now, not "
             f"{STATE_LABELS[action.to_state]}: it changed after this action"
         )
+    applied = models.OpportunityState.APPLIED
+    if action.to_state is applied and action.from_state is not applied:
+        # not applied after all: no CV went out
+        opportunity.cv_sent = opportunity.cv_sent_version = None
     opportunity.state = action.from_state
     opportunity.state_changed_at = action.from_state_changed_at
     opportunity.auto_ignore_reason = action.from_auto_ignore_reason

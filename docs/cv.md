@@ -91,7 +91,19 @@ What it changes:
 - **A match belongs to a vacancy and a CV.** When the latest analysis read another CV than the one the vacancy goes with now, the card says so, and the queue adds it to the line of the verdict (`Claude: maybe · 70% · CV: data, now backend`). Changing the CV never starts a run by itself: a run costs, so **Analyze again** is yours to press.
 - An analysis made before there were variants has no name stored; it read the default CV and counts as such.
 
-Remembering which CV went out with an application and the analytics per variant are the next steps of [#108](https://github.com/dremdem/job-radar/issues/108).
+## What went out with an application
+
+Job Radar never sends a CV: you do, outside it. What it does is remember which one it was.
+
+- Marking a vacancy **Applied** (the button, the key, or an *applied* event added by hand) records the CV in effect for the vacancy at that moment: its name and the version of its file (`opportunities.cv_sent`, `cv_sent_version`). It asks nothing and adds no step. This holds with a single CV too: the version says which edition of the file went out.
+- An *applied* event dated more than a day back records the name only: the file may have changed since, so no version is claimed.
+- An application Job Radar learned about by itself (a confirmation mail, an hh.ru notice) has no CV recorded. It is shown and counted as **unknown**, never guessed.
+- **Undo** of the mark forgets the record. Marking an applied vacancy again does not overwrite it.
+- When two vacancies are merged as duplicates, the one that stays keeps its own record, or takes the other's when it has none. The same goes for the CV chosen on the card.
+
+With two or more CVs the card of an applied vacancy shows **CV sent** at the top of its history, with the version recorded, and lets you correct it: pick another CV or *unknown*. A correction keeps no version, because nothing says which edition it was. The other applied vacancies of the company, and the *applied* lines of the company history that belong to a vacancy, show their CV the same way (`CV: backend`). A recorded CV whose file is gone stays in the record under its name.
+
+The analytics per variant is the next step of [#108](https://github.com/dremdem/job-radar/issues/108).
 
 ## Code
 
