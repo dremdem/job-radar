@@ -76,7 +76,7 @@ What happened in the period, each number dated by its own event.
 | New vacancies | Vacancies that arrived, auto-ignored ones included | `opportunities.created_at` |
 | Decisions | Decisions you made in the queue: Interested, Ignore, Applied, an ignore with a reason. Undone decisions do not count | `user_actions.created_at` |
 | Marked interested | The decisions among them that moved a vacancy to Interested | `user_actions.created_at` |
-| Applications | Confirmed applications, from mail or added by hand. Suggestions waiting for you and dismissed ones do not count | `applications.applied_at` |
+| Applications | The applications you sent: confirmed ones from mail or added by hand, and vacancies you marked applied ([what an application is](#what-an-application-is)). Suggestions waiting for you and dismissed ones do not count | the application |
 | First answers | Applications that got their first answer in the period, whenever they were sent ([what an answer is](#what-an-answer-is)) | the answer |
 | First interview steps | Applications that reached their first interview step in the period | the answer |
 | Rejections | Rejections by a company, from mail or added by hand | `rejections.rejected_at` |
@@ -111,7 +111,25 @@ A vacancy is counted by its state, not by the log, so a vacancy you moved back f
 
 ## Applications of the period
 
-What became of the applications you sent in the period. The section takes the confirmed applications dated inside the period and follows each one to today, so an answer that came after the period still counts for its application. This is why the section is live and its numbers for a past period grow as answers arrive.
+What became of the applications you sent in the period. The section takes the applications dated inside the period and follows each one to today, so an answer that came after the period still counts for its application. This is why the section is live and its numbers for a past period grow as answers arrive.
+
+### What an application is
+
+Job Radar learns about an application in two ways, and many applications leave only one of the two records:
+
+- **A confirmed application** ([applications.md](applications.md)): from a confirmation mail, from an hh.ru notice, or added by hand. Most of the mail is not linked to a vacancy.
+- **A vacancy you marked applied** in the queue. hh.ru, most company sites and a contact in Telegram confirm nothing, so for them this is the only record. It is dated by your logged decision, or by the day the state changed for decisions older than the log. A vacancy that became applied on its own (an hh.ru notice or a confirmation mail did it) has no day of yours.
+
+Every analytics number counts both, and an application known from both is counted **once**. The two records are one application when:
+
+1. the confirmed application is linked to the marked vacancy; or
+2. it is linked to no vacancy, the company is the same, and the two dates are at most 7 days apart. With several marked vacancies of the company, the one with the same title comes first, then the nearest. A mark joins one confirmation only.
+
+Farther apart, or with the confirmation linked to another vacancy, they are two applications.
+
+A joined application is dated by its confirmation, which arrives when you apply. An **hh.ru notice** is the exception: it is a rejection or "position closed" that comes days or weeks later ([hh.md](hh.md)). It joins the latest marked vacancy of the company from the 90 days before it, and the application then takes the date of the mark, so its time to the first answer is known.
+
+The table of the section says where each application is known from: `mail`, `queue` or `both`.
 
 ### What an answer is
 
@@ -125,13 +143,13 @@ An answer is a dated sign from the company after you applied. There are three ki
 
 Not an answer: the confirmation that the application was received, LinkedIn's "your application was viewed", mail labelled `other`, mail you sent, mail linked to the company only by its name in the subject (`probable`), hidden mail.
 
-Answers are stored per company, not per application. An answer belongs to **the company's latest confirmed application sent on or before it**: with two applications to one company, an answer between them belongs to the first, an answer after the second to the second. Anything dated before the application is not its answer.
+Answers are stored per company, not per application. An answer belongs to **the company's latest application sent on or before it**: with two applications to one company, an answer between them belongs to the first, an answer after the second to the second. Anything dated before the application is not its answer.
 
 ### The numbers
 
 | Number | Meaning |
 |---|---|
-| Sent | Confirmed applications dated in the period |
+| Sent | Applications dated in the period |
 | Answered | Applications with at least one answer of any kind |
 | Interview | Applications that reached an interview step |
 | Rejected | Applications with a rejection. An application can be in Interview and in Rejected at once |
@@ -142,9 +160,9 @@ The **funnel** at the top draws Sent, Answered and Interview as bars from one ba
 
 **Days to the first answer** is a histogram: same day, 1-3, 4-7, 8-14, 15-30, over 30 days.
 
-Applications from hh.ru have no known date: hh.ru sends nothing when you apply, so the application is dated by hh.ru's notice about it, which is usually the rejection itself ([applications.md](applications.md#sources)). They are counted in every number except the time to the first answer, and the table shows `?` for their days.
+An hh.ru application known only from its notice has no known date: hh.ru sends nothing when you apply, so it is dated by the notice, which is usually the rejection itself ([applications.md](applications.md#sources)). It is counted in every number except the time to the first answer, and the table shows `?` for its days. Marking the vacancy applied when you apply gives it a date.
 
-Under the chart, **the applications themselves**: date, company (a link to its applications), role (a link to the vacancy when there is one), the first answer, the days it took and where it stands now: rejected, interview, replied, or waiting N days (highlighted after 10).
+Under the chart, **the applications themselves**: date, company (a link to its applications), role (a link to the vacancy when there is one), where it is known from, the first answer, the days it took and where it stands now: rejected, interview, replied, or waiting N days (highlighted after 10).
 
 The 10 days are the limit [#110](https://github.com/dremdem/job-radar/issues/110) will turn into a setting.
 
@@ -172,6 +190,7 @@ Rules every chart follows:
 | `analytics/totals.py` | The Totals section |
 | `analytics/vacancies.py` | The Vacancies section (live) and the list behind each of its numbers |
 | `analytics/applications.py` | The Applications section (live) |
+| `history/sent.py` | What an application is: confirmed applications and vacancies marked applied, joined |
 | `history/answers.py` | What an answer is, and which application it belongs to |
 | `web/routes/analytics.py`, `web/charts.py` | The page and the chart geometry |
 

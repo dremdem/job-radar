@@ -66,7 +66,11 @@ def mail(session, company: str, label: str, when: str, **extra) -> None:
 
 def outcome(session, application) -> history_answers.Outcome:
     session.flush()
-    return history_answers.outcomes(session, [application])[0]
+    return next(
+        found
+        for found in history_answers.outcomes(session)
+        if found.sent.application is application
+    )
 
 
 def test_no_answer(session):
@@ -153,8 +157,7 @@ def test_an_answer_belongs_to_the_latest_application_before_it(session):
     rejection(session, "Acme", "2026-10-10T10:00:00")
     second = applied(session, "Acme", "2026-12-01T10:00:00")
     event(session, "Acme", "interview", "2026-12-05T10:00:00")
-    session.flush()
-    old, new = history_answers.outcomes(session, [first, second])
+    old, new = outcome(session, first), outcome(session, second)
     assert [a.kind for a in old.answers] == ["rejection"]
     assert [a.kind for a in new.answers] == ["interview"]
 
@@ -179,4 +182,42 @@ def test_other_companies_do_not_mix(session):
     application = applied(session, "Acme", "2026-12-01T10:00:00")
     rejection(session, "Globex", "2026-12-05T10:00:00")
     assert outcome(session, application).answers == []
-    assert history_answers.outcomes(session, []) == []
+
+
+def test_bounds_choose_the_applications_by_their_date(session):
+    assert history_answers.outcomes(session) == []
+    applied(session, "Acme", "2026-11-30T23:59:59")
+    inside = applied(session, "Globex", "2026-12-01T00:00:00")
+    applied(session, "Initech", "2026-12-08T00:00:00")
+    rejection(session, "Globex", "2026-12-20T10:00:00")
+    session.flush()
+    (found,) = history_answers.outcomes(
+        session, at("2026-12-01T00:00:00"), at("2026-12-08T00:00:00")
+    )
+    # the answer came after the bounds: it still belongs to its application
+    assert found.sent.application is inside and found.rejected
+    assert len(history_answers.outcomes(session, until=at("2026-12-08T00:00:00"))) == 2
+
+
+def marked(session, company: str, title: str, when: str) -> models.Opportunity:
+    opportunity = models.Opportunity(
+        title=title,
+        company=dedup.get_or_create_company(session, company),
+        state=models.OpportunityState.APPLIED,
+        created_at=at(when) - dt.timedelta(days=1),
+        state_changed_at=at(when),
+    )
+    session.add(opportunity)
+    session.flush()
+    return opportunity
+
+
+def test_a_vacancy_marked_applied_gets_answers_like_any_application(session):
+    """hh.ru and most company sites confirm nothing: the mark in the queue is all there
+    is, and the answer still has to find its application (#117)."""
+    vacancy = marked(session, "Acme", "Backend Engineer", "2026-12-01T10:00:00")
+    rejection(session, "Acme", "2026-12-04T12:00:00")
+    session.flush()
+    (found,) = history_answers.outcomes(session)
+    assert found.sent.opportunity is vacancy and found.sent.application is None
+    assert found.rejected and found.days == 3 and found.date_known

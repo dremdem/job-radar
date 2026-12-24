@@ -1,12 +1,13 @@
 """The Applications section of the analytics report: what became of the applications
 sent in a period.
 
-``build`` takes the confirmed applications dated inside the period and asks
-``history.answers`` what each got back: how many were answered, reached an interview
-step, were rejected or still wait, how long the first answer took (median and a
-histogram) and one row per application for the table. The outcome of an application
-keeps changing after its period is over, so the section is live: counted from the data
-as it is now and never stored. See docs/analytics.md#applications-of-the-period.
+``build`` takes the applications dated inside the period, known from a confirmation, from
+a vacancy marked applied or from both (``history.sent``), and asks ``history.answers``
+what each got back: how many were answered, reached an interview step, were rejected or
+still wait, how long the first answer took (median and a histogram) and one row per
+application for the table. The outcome of an application keeps changing after its period
+is over, so the section is live: counted from the data as it is now and never stored.
+See docs/analytics.md#applications-of-the-period.
 
 Usage:
     import job_radar.analytics.applications as analytics_applications
@@ -16,12 +17,10 @@ import datetime as dt
 import statistics
 import typing as t
 
-import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
 import job_radar.analytics.periods as analytics_periods
 import job_radar.history.answers as history_answers
-import job_radar.models as models
 
 # Days without any answer after which an application counts as waiting too long (#110).
 WAITING_DAYS = 10
@@ -43,13 +42,13 @@ def _bucket(days: int) -> str:
 def _row(
     outcome: history_answers.Outcome, now: dt.datetime, tz: dt.tzinfo | None
 ) -> dict[str, t.Any]:
-    application, first = outcome.application, outcome.first
+    sent, first = outcome.sent, outcome.first
     return {
-        "id": application.id,
-        "company": application.company.name,
-        "opportunity_id": application.opportunity_id,
-        "role": application.role or "",
-        "applied": analytics_periods.local_day(outcome.applied_at, tz).isoformat(),
+        "company": sent.company.name,
+        "opportunity_id": sent.opportunity_id,
+        "role": sent.role,
+        "known_from": sent.known_from,
+        "applied": analytics_periods.local_day(sent.at, tz).isoformat(),
         "first_kind": first.kind if first else None,
         "first_at": analytics_periods.local_day(first.at, tz).isoformat() if first else None,
         "days": outcome.days,
@@ -69,16 +68,8 @@ def build(
     """The counts, the time to the first answer and the rows, as JSON-ready data."""
     now = now or dt.datetime.now(dt.UTC)
     start, end = period.bounds(tz)
-    applications = session.scalars(
-        sa.select(models.Application)
-        .where(
-            models.Application.applied_at >= start,
-            models.Application.applied_at < end,
-            models.Application.review == models.ApplicationReview.CONFIRMED,
-        )
-        .order_by(models.Application.applied_at.desc(), models.Application.id.desc())
-    ).all()
-    outcomes = history_answers.outcomes(session, applications)
+    # newest first, as the table shows them
+    outcomes = history_answers.outcomes(session, start, end)[::-1]
     rows = [_row(outcome, now, tz) for outcome in outcomes]
     days = [row["days"] for row in rows if row["days"] is not None]
     per_bucket = {label: 0 for label, _ in BUCKETS}

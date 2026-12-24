@@ -4,10 +4,11 @@ An ``Answer`` is a dated sign from the company after you applied: a rejection
 (``Rejection``), an interview step (mail labelled ``interview``; a call, interview, test
 task or offer you added as an event) or a plain reply (mail labelled
 ``recruiter_outreach``, or that event). ``company_answers`` collects them per company;
-``outcomes`` gives each application the answers that came on or after it and before the
-company's next application, as an ``Outcome`` with the first answer and the days it took.
-The analytics count from here (docs/analytics.md#applications-of-the-period), so "an
-answer" means one thing everywhere.
+``outcomes`` gives each application you sent (``history.sent``) the answers that came on
+or after it and before the company's next application, as an ``Outcome`` with the first
+answer and the days it took. The analytics count from here
+(docs/analytics.md#applications-of-the-period), so "an answer" means one thing
+everywhere.
 
 Usage:
     import job_radar.history.answers as history_answers
@@ -21,6 +22,7 @@ import datetime as dt
 import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 
+import job_radar.history.sent as history_sent
 import job_radar.models as models
 
 REJECTION = "rejection"
@@ -51,14 +53,14 @@ class Answer:
 
 @dataclasses.dataclass
 class Outcome:
-    """An application with the answers that belong to it, oldest first."""
+    """An application you sent with the answers that belong to it, oldest first."""
 
-    application: models.Application
+    sent: history_sent.Sent
     answers: list[Answer]
 
     @property
     def applied_at(self) -> dt.datetime:
-        return _utc(self.application.applied_at)
+        return self.sent.at
 
     @property
     def first(self) -> Answer | None:
@@ -78,9 +80,9 @@ class Outcome:
 
     @property
     def date_known(self) -> bool:
-        """hh.ru sends nothing when you apply: such an application is dated by the first
-        notice about it, so the time to its answer is unknown (docs/hh.md)."""
-        return self.application.source is not models.ApplicationSource.HH
+        """hh.ru sends nothing when you apply: an application known only from its notice
+        is dated by that notice, so the time to its answer is unknown (docs/hh.md)."""
+        return self.sent.date_known
 
     @property
     def days(self) -> int | None:
@@ -101,15 +103,20 @@ def _utc(value: dt.datetime) -> dt.datetime:
 
 
 def company_answers(
-    session: sa_orm.Session, company_ids: cabc.Collection[int]
+    session: sa_orm.Session, company_ids: cabc.Collection[int] | None = None
 ) -> dict[int, list[Answer]]:
-    """Every answer of these companies, oldest first, by company id."""
+    """Every answer of these companies (of every company without ``company_ids``), oldest
+    first, by company id."""
     found: dict[int, list[Answer]] = collections.defaultdict(list)
-    if not company_ids:
+    if company_ids is not None and not company_ids:
         return found
+
+    def of(column: sa_orm.InstrumentedAttribute) -> sa.ColumnElement[bool]:
+        return sa.true() if company_ids is None else column.in_(company_ids)
+
     for company_id, at in session.execute(
         sa.select(models.Rejection.company_id, models.Rejection.rejected_at).where(
-            models.Rejection.company_id.in_(company_ids)
+            of(models.Rejection.company_id)
         )
     ):
         found[company_id].append(Answer(_utc(at), REJECTION))
@@ -119,7 +126,7 @@ def company_answers(
             models.EmailMessage.sent_at,
             models.EmailMessage.detected_event,
         ).where(
-            models.EmailMessage.company_id.in_(company_ids),
+            of(models.EmailMessage.company_id),
             models.EmailMessage.detected_event.in_(_MAIL),
             models.EmailMessage.direction == models.EmailDirection.IN,
             models.EmailMessage.company_match == _EXACT,
@@ -131,7 +138,7 @@ def company_answers(
         sa.select(
             models.CompanyEvent.company_id, models.CompanyEvent.at, models.CompanyEvent.kind
         ).where(
-            models.CompanyEvent.company_id.in_(company_ids),
+            of(models.CompanyEvent.company_id),
             models.CompanyEvent.kind.in_(_EVENTS),
         )
     ):
@@ -142,32 +149,33 @@ def company_answers(
 
 
 def outcomes(
-    session: sa_orm.Session, applications: cabc.Sequence[models.Application]
+    session: sa_orm.Session, since: dt.datetime | None = None, until: dt.datetime | None = None
 ) -> list[Outcome]:
-    """What became of each of these applications, in the order given.
+    """What became of each application sent from ``since`` up to ``until`` (of every
+    application without bounds), oldest first.
 
-    An answer belongs to the company's latest confirmed application sent on or before it,
-    so two applications to one company never share an answer."""
-    company_ids = {application.company_id for application in applications}
-    answers = company_answers(session, company_ids)
-    sent: dict[int, list[dt.datetime]] = collections.defaultdict(list)
-    if company_ids:
-        for company_id, at in session.execute(
-            sa.select(models.Application.company_id, models.Application.applied_at).where(
-                models.Application.company_id.in_(company_ids),
-                models.Application.review == models.ApplicationReview.CONFIRMED,
-            )
-        ):
-            sent[company_id].append(_utc(at))
+    An answer belongs to the company's latest application sent on or before it, so two
+    applications to one company never share an answer."""
+    every = history_sent.sent(session)
+    chosen = [
+        one
+        for one in every
+        if (since is None or one.at >= since) and (until is None or one.at < until)
+    ]
+    # Without a lower bound nearly every company is in: ask for all of them at once.
+    answers = company_answers(
+        session, None if since is None else {one.company_id for one in chosen}
+    )
+    dates: dict[int, list[dt.datetime]] = collections.defaultdict(list)
+    for one in every:
+        dates[one.company_id].append(one.at)
     found = []
-    for application in applications:
-        applied = _utc(application.applied_at)
-        later = [at for at in sent[application.company_id] if at > applied]
-        until = min(later) if later else None
+    for one in chosen:
+        until_next = min((at for at in dates[one.company_id] if at > one.at), default=None)
         own = [
             answer
-            for answer in answers.get(application.company_id, [])
-            if answer.at >= applied and (until is None or answer.at < until)
+            for answer in answers.get(one.company_id, [])
+            if answer.at >= one.at and (until_next is None or answer.at < until_next)
         ]
-        found.append(Outcome(application, own))
+        found.append(Outcome(one, own))
     return found
