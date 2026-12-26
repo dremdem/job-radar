@@ -205,6 +205,8 @@
       }
       var list = items(), current = selected(), i = current ? list.indexOf(current) : -1;
       var key = event.key.toLowerCase();
+      // A held key repeats: that is never a second decision (#146).
+      if (event.repeat && (key === "i" || key === "x" || key === "a")) { event.preventDefault(); return; }
       if ((key === "j" || key === "k") && !current && window.jrGap) {
         // The shown vacancy left the list after a capture: continue from its old place (#162).
         var near = document.getElementById(key === "j" ? window.jrGap.next : window.jrGap.prev);

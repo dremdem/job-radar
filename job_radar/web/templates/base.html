@@ -355,6 +355,85 @@
     </div>
   </form>
 </dialog>
+<dialog id="too-fast-dialog" class="jr-dialog" aria-labelledby="too-fast-title">{# a second decision right after the last one (#146) #}
+  <form method="dialog">
+    <h2 id="too-fast-title" class="section-title mb-2">That was fast</h2>
+    <p class="mb-1">Your last decision was <b id="too-fast-seconds"></b> ago: <b id="too-fast-previous"></b>.</p>
+    <p class="mb-0">Also mark <b id="too-fast-asked"></b>?</p>
+    <div class="d-flex gap-2 justify-content-end mt-3">
+      <button type="submit" value="no" class="btn btn-sm btn-outline-secondary" id="too-fast-no">No <kbd>N</kbd></button>
+      <button type="submit" value="yes" class="btn btn-sm btn-primary">Yes <kbd>Y</kbd></button>
+    </div>
+  </form>
+</dialog>
+<script>
+  // Guards against an accidental second decision (#146, docs/queue.md#too-fast). After a
+  // decision the panel opens the next vacancy at once, so a double press would land on it.
+  // One decision at a time: presses while one is on its way are dropped. The server answers
+  // 409 to a decision on another vacancy within 2 s of the last one; this asks, No focused,
+  // and Yes sends the same request again with confirmed=1.
+  (function () {
+    var dialog = document.getElementById("too-fast-dialog");
+    // busy: when the decision on its way was sent; a lost answer frees it after 10 s
+    var busy = 0, pending = null, confirmed = null;
+    // what isDecision needs, from the detail of a request event
+    function sent(event) {
+      var config = event.detail.requestConfig || {};
+      return {path: config.path, elt: event.detail.elt, triggeringEvent: config.triggeringEvent};
+    }
+    function isDecision(detail) {
+      var path = detail.path || (detail.requestConfig && detail.requestConfig.path) || "";
+      if (/\/opportunities\/\d+\/state$/.test(path)) return true;
+      if (!/\/opportunities\/\d+\/notes$/.test(path)) return false;
+      // an ignore with a reason; a plain note is not a decision
+      var elt = detail.elt, submitter = detail.triggeringEvent && detail.triggeringEvent.submitter;
+      if (submitter) return submitter.value === "ignore";
+      return /"action": *"ignore"/.test(elt.getAttribute("hx-vals") || "");
+    }
+    document.addEventListener("htmx:confirm", function (event) {
+      if (!isDecision(event.detail)) return;
+      if (busy && Date.now() - busy < 10000) { event.preventDefault(); return; }
+    });
+    document.addEventListener("htmx:beforeRequest", function (event) {
+      if (isDecision(sent(event))) busy = Date.now();
+    });
+    document.addEventListener("htmx:configRequest", function (event) {
+      if (confirmed && event.detail.elt === confirmed.elt) { event.detail.parameters.confirmed = "1"; confirmed = null; }
+    });
+    document.addEventListener("htmx:afterRequest", function (event) {
+      if (!isDecision(sent(event))) return;
+      busy = 0;
+      var xhr = event.detail.xhr;
+      if (!xhr || xhr.status !== 409) return;
+      var detail;
+      try { detail = JSON.parse(xhr.responseText).detail; } catch (e) { return; }
+      if (!detail || !detail.asked) return;
+      var trigger = event.detail.requestConfig && event.detail.requestConfig.triggeringEvent;
+      pending = {elt: event.detail.elt, submitter: trigger && trigger.submitter};
+      document.getElementById("too-fast-seconds").textContent = detail.seconds + " s";
+      document.getElementById("too-fast-previous").textContent = detail.previous;
+      document.getElementById("too-fast-asked").textContent = detail.asked;
+      dialog.showModal();
+      document.getElementById("too-fast-no").focus();
+    });
+    dialog.addEventListener("keydown", function (event) {
+      if (event.repeat) { event.preventDefault(); return; }
+      var key = event.key.toLowerCase();
+      if (key === "y") { event.preventDefault(); dialog.close("yes"); }
+      else if (key === "n") { event.preventDefault(); dialog.close("no"); }
+    });
+    dialog.addEventListener("close", function () {
+      var again = pending;
+      pending = null;
+      if (dialog.returnValue === "yes" && again && document.body.contains(again.elt)) {
+        confirmed = again;
+        if (again.elt.tagName === "FORM") again.elt.requestSubmit(again.submitter || undefined);
+        else again.elt.click();
+      }
+      dialog.returnValue = "";
+    });
+  })();
+</script>
 <script>
   // U (or Z): undo your last decision (interested / ignore / applied / an ignore reason),
   // after a confirmation that says what and on which vacancy (#56, #92, docs/queue.md#undo).

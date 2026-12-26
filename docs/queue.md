@@ -57,6 +57,18 @@ A stray `A` moves a vacancy to Applied and out of the tab. **U** (or **Z**, or *
 
 Every decision is logged (`interested`, `ignore`, `applied`, from the panel, the row or the vacancy page, and an ignore with a reason), so pressing **U** again offers the decision before it. Undo refuses, saying why, when the vacancy changed after the decision (a later Sync, a merge), so it never overwrites something newer. Notes, events and the **rejected** mark are not decisions: they have their own delete and toggle.
 
+### Too fast
+
+After a decision the panel opens the next vacancy at once, so a key pressed twice by accident (`A A`, `I I`, `A` then `X`, a double click) would decide on a vacancy you have not looked at yet. Three guards stop that (#146):
+
+- **One decision at a time.** While a decision is on its way to the server, more presses are dropped. A held key (auto-repeat) never decides.
+- **Two seconds.** A decision on another vacancy less than 2 seconds after the previous one is not applied. The app asks first:
+
+  > Your last decision was **0.4 s** ago: **applied · Backend Engineer — Acme**. Also mark **ignore · Data Engineer — Globex**?
+
+  **No** is focused, so `Enter`, `N` and `Esc` change nothing. **Yes** (`Y`) applies it. The check lives on the server, so it holds for the panel, the row buttons, the vacancy page and a second tab alike. An undone decision does not count, and changing your mind on the same vacancy is never asked about.
+- **The same decision twice** on one vacancy changes nothing and is logged once.
+
 ### Log
 
 **Log** in the top bar (`/log`) lists what you did recently, newest first: decisions (interested, ignore, applied, an ignore with its reason), applications and rejections, notes and the events you added, your messages in a vacancy's Claude chat. Each line says when, what and which vacancy; the vacancy links to its page. A decision you took back with **U** stays in the list, struck out and marked *undone*. The chips above the list narrow it to **Decisions**, **Applications**, **Notes & events** or **Chat**. Decisions made before they were logged show the vacancy's current state and when it was set. The undo question links to the log, so when the last decision is not the one you meant, open the vacancy from there and change it by hand (#92).

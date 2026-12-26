@@ -8,6 +8,9 @@ newest action not undone yet, ``describe`` says it in one line for the confirmat
 ("applied · Backend Engineer — Acme"), and ``undo`` puts the vacancy back and deletes the
 reason note the action added. Undo refuses (``UndoConflict``) when the vacancy changed
 since, so it never overwrites a newer state.
+``check_pace`` guards against an accidental second decision (#146): a decision on another
+vacancy less than ``TOO_FAST`` after the last one raises ``TooFast``, and the routes ask
+you first (docs/queue.md#too-fast).
 The web route is ``POST /undo`` in ``web/routes/queue.py``; the key is Z.
 See docs/queue.md#undo.
 
@@ -34,9 +37,28 @@ STATE_LABELS = {
     models.OpportunityState.AUTO_IGNORE: "auto-ignore",
 }
 
+# Two decisions on different vacancies closer than this are asked about first (#146):
+# after a decision the panel opens the next vacancy at once, so a key pressed twice by
+# accident would land on a vacancy you have not looked at.
+TOO_FAST = dt.timedelta(seconds=2)
+
 
 class UndoConflict(ValueError):
     """The vacancy changed after the action, so undoing it would overwrite something newer."""
+
+
+class TooFast(ValueError):
+    """A decision came less than ``TOO_FAST`` after the last one, on another vacancy.
+
+    Raised by ``check_pace``; the routes answer 409 and the page asks whether you meant
+    it. ``previous`` and ``asked`` are one-line descriptions as in the undo confirmation.
+    """
+
+    def __init__(self, previous: str, asked: str, seconds: float) -> None:
+        super().__init__(f"Your last decision was {seconds:.1f} s ago: {previous}")
+        self.previous = previous
+        self.asked = asked
+        self.seconds = seconds
 
 
 @dataclasses.dataclass(frozen=True)
@@ -120,6 +142,37 @@ def describe(
     if note is not None:
         what = f"ignore ({review_notes.describe(note)})"
     return f"{what} · {opportunity.title} — {opportunity.company.name}"
+
+
+def check_pace(
+    session: sa_orm.Session,
+    opportunity: models.Opportunity,
+    state: models.OpportunityState,
+    reason: models.OpportunityNote | None = None,
+    now: dt.datetime | None = None,
+) -> None:
+    """Raise ``TooFast`` when the newest decision not undone was on another vacancy less
+    than ``TOO_FAST`` ago (#146).
+
+    A decision on the same vacancy is never too fast: that is changing your mind.
+    ``reason`` is the ignore reason about to be added (not stored), only for the text.
+    """
+    last = last_action(session)
+    if last is None or last.opportunity.id == opportunity.id:
+        return
+    now = now or dt.datetime.now(dt.UTC)
+    created = last.action.created_at
+    # SQLite gives back naive datetimes; they are UTC.
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=dt.UTC)
+    since = now - created
+    if since >= TOO_FAST:
+        return
+    what = STATE_LABELS[state]
+    if reason is not None:
+        what = f"ignore ({review_notes.describe(reason)})"
+    asked = f"{what} · {opportunity.title} — {opportunity.company.name}"
+    raise TooFast(last.text, asked, max(since.total_seconds(), 0.0))
 
 
 def undo(session: sa_orm.Session, action_id: int) -> models.Opportunity:

@@ -64,13 +64,18 @@ def set_state(
     per: t.Annotated[str, fastapi.Form()] = "",
     sort: t.Annotated[str, fastapi.Form()] = "",
     source: t.Annotated[str, fastapi.Form(alias="from")] = "",
+    confirmed: t.Annotated[str, fastapi.Form()] = "",
 ) -> fastapi_responses.HTMLResponse:
     filters = web_context.Filters(country, company, title, q, desc, per, sort)
     tab = web_context.valid_tab(tab)
     opportunity = web_context.get_opportunity(session, opportunity_id)
-    # logged, so Z can undo it (#56)
-    review_undo.change_state(session, opportunity, state)
-    session.commit()
+    # The same decision again (a double press) changes and logs nothing (#146).
+    if opportunity.state is not state:
+        if not confirmed:
+            _check_pace(session, opportunity, state)
+        # logged, so Z can undo it (#56)
+        review_undo.change_state(session, opportunity, state)
+        session.commit()
     # the vacancy page: redraw its buttons only
     if source == "page":
         context = web_context.page_state_context(session, opportunity)
@@ -86,6 +91,26 @@ def set_state(
     )
     context["show_row"] = states is None or opportunity.state in states
     return web_templating.templates.TemplateResponse(request, "_row_and_tabs.html", context)
+
+
+def _check_pace(
+    session: sa_orm.Session,
+    opportunity: models.Opportunity,
+    state: models.OpportunityState,
+    reason: models.OpportunityNote | None = None,
+) -> None:
+    # A second decision right after the last one, on another vacancy: 409, and the page
+    # asks whether you meant it; Yes sends it again with confirmed=1 (#146).
+    try:
+        review_undo.check_pace(session, opportunity, state, reason)
+    except review_undo.TooFast as e:
+        detail = {
+            "message": str(e),
+            "previous": e.previous,
+            "asked": e.asked,
+            "seconds": round(e.seconds, 1),
+        }
+        raise fastapi.HTTPException(status_code=409, detail=detail) from e
 
 
 @router.post(
@@ -257,10 +282,15 @@ def add_opportunity_note(
     per: t.Annotated[str, fastapi.Form()] = "",
     sort: t.Annotated[str, fastapi.Form()] = "",
     source: t.Annotated[str, fastapi.Form(alias="from")] = "",
+    confirmed: t.Annotated[str, fastapi.Form()] = "",
 ) -> fastapi_responses.HTMLResponse:
     filters = web_context.Filters(country, company, title, q, desc, per, sort)
     # Penalties and history are per company, so the whole queue is re-rendered.
     opportunity = web_context.get_opportunity(session, opportunity_id)
+    if action == "ignore" and not confirmed:
+        # only for the text of the question; nothing is stored yet
+        reason = models.OpportunityNote(kind=kind, detail=detail or None, comment=comment or None)
+        _check_pace(session, opportunity, models.OpportunityState.IGNORE, reason)
     try:
         if action == "ignore":
             review_undo.ignore_with_reason(session, opportunity, kind, detail, comment)
