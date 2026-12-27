@@ -30,6 +30,7 @@ import job_radar.review.auto_ignore as review_auto_ignore
 import job_radar.review.cv as review_cv
 import job_radar.review.notes as review_notes
 import job_radar.review.suggestions as review_suggestions
+import job_radar.review.undo as review_undo
 import job_radar.scoring.description as scoring_description
 import job_radar.scoring.findings as scoring_findings
 import job_radar.scoring.language as scoring_language
@@ -342,6 +343,8 @@ def settings_context(session: sa_orm.Session, settings: config.Settings) -> dict
         "chrome_pause": linkedin_chrome.load_chrome_pause(session),
         "chrome_on": settings.linkedin_chrome,
         "close_after": load_close_after(session),
+        # seconds within which a second decision is asked about (#151)
+        "too_fast": review_undo.load_too_fast(session).total_seconds(),
         "models": claude_analysis.MODELS,
         "languages": claude_analysis.LANGUAGES,
         "cv_path": _cv_path(session, settings),
