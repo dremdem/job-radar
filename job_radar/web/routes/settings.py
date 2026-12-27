@@ -17,6 +17,7 @@ import job_radar.profile.stack as profile_stack
 import job_radar.profile.titles as profile_titles
 import job_radar.profile.variants as profile_variants
 import job_radar.review.auto_ignore as review_auto_ignore
+import job_radar.review.undo as review_undo
 import job_radar.sources.linkedin.chrome as linkedin_chrome
 import job_radar.sources.linkedin.public as linkedin_public
 import job_radar.web.context as web_context
@@ -268,6 +269,21 @@ def save_chrome_fill_settings(
     context = web_context.settings_context(session, settings) | {
         "message": "Chrome fill pause saved."
     }
+    return web_templating.templates.TemplateResponse(request, "settings.html", context)
+
+
+@router.post("/settings/queue", response_class=fastapi_responses.HTMLResponse)
+def save_queue_settings(
+    settings: web_deps.SettingsDep,
+    request: fastapi.Request,
+    session: web_deps.SessionDep,
+    too_fast: t.Annotated[
+        float, fastapi.Form(ge=0, le=review_undo.TOO_FAST_MAX)
+    ] = review_undo.TOO_FAST,
+) -> fastapi_responses.HTMLResponse:
+    # How soon a second decision on another vacancy is asked about first (#146, #150).
+    review_undo.save_too_fast(session, too_fast)
+    context = web_context.settings_context(session, settings) | {"message": "Queue setting saved."}
     return web_templating.templates.TemplateResponse(request, "settings.html", context)
 
 

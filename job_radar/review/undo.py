@@ -9,8 +9,9 @@ newest action not undone yet, ``describe`` says it in one line for the confirmat
 reason note the action added. Undo refuses (``UndoConflict``) when the vacancy changed
 since, so it never overwrites a newer state.
 ``check_pace`` guards against an accidental second decision (#146): a decision on another
-vacancy less than ``TOO_FAST`` after the last one raises ``TooFast``, and the routes ask
-you first (docs/queue.md#too-fast).
+vacancy sooner than the window after the last one raises ``TooFast``, and the routes ask
+you first (docs/queue.md#too-fast). The window is a setting: ``load_too_fast`` /
+``save_too_fast``, 0.5 s by default (#150).
 The web route is ``POST /undo`` in ``web/routes/queue.py``; the key is Z.
 See docs/queue.md#undo.
 
@@ -37,10 +38,12 @@ STATE_LABELS = {
     models.OpportunityState.AUTO_IGNORE: "auto-ignore",
 }
 
-# Two decisions on different vacancies closer than this are asked about first (#146):
-# after a decision the panel opens the next vacancy at once, so a key pressed twice by
-# accident would land on a vacancy you have not looked at.
-TOO_FAST = dt.timedelta(seconds=2)
+# Two decisions on different vacancies closer than this, in seconds, are asked about first
+# (#146): after a decision the panel opens the next vacancy at once, so a key pressed twice
+# by accident would land on a vacancy you have not looked at. Settings → Queue (#150).
+TOO_FAST = 0.5
+TOO_FAST_MAX = 10.0
+TOO_FAST_KEY = "too_fast"
 
 
 class UndoConflict(ValueError):
@@ -48,7 +51,7 @@ class UndoConflict(ValueError):
 
 
 class TooFast(ValueError):
-    """A decision came less than ``TOO_FAST`` after the last one, on another vacancy.
+    """A decision came sooner than the window after the last one, on another vacancy.
 
     Raised by ``check_pace``; the routes answer 409 and the page asks whether you meant
     it. ``previous`` and ``asked`` are one-line descriptions as in the undo confirmation.
@@ -151,12 +154,15 @@ def check_pace(
     reason: models.OpportunityNote | None = None,
     now: dt.datetime | None = None,
 ) -> None:
-    """Raise ``TooFast`` when the newest decision not undone was on another vacancy less
-    than ``TOO_FAST`` ago (#146).
+    """Raise ``TooFast`` when the newest decision not undone was on another vacancy sooner
+    than the window of ``load_too_fast`` ago (#146); a window of 0 never raises.
 
     A decision on the same vacancy is never too fast: that is changing your mind.
     ``reason`` is the ignore reason about to be added (not stored), only for the text.
     """
+    window = load_too_fast(session)
+    if window <= 0:
+        return
     last = last_action(session)
     if last is None or last.opportunity.id == opportunity.id:
         return
@@ -166,13 +172,29 @@ def check_pace(
     if created.tzinfo is None:
         created = created.replace(tzinfo=dt.UTC)
     since = now - created
-    if since >= TOO_FAST:
+    if since.total_seconds() >= window:
         return
     what = STATE_LABELS[state]
     if reason is not None:
         what = f"ignore ({review_notes.describe(reason)})"
     asked = f"{what} · {opportunity.title} — {opportunity.company.name}"
     raise TooFast(last.text, asked, max(since.total_seconds(), 0.0))
+
+
+def load_too_fast(session: sa_orm.Session) -> float:
+    """The window of ``check_pace`` in seconds, from Settings → Queue; 0.5 by default."""
+    row = session.get(models.AppSetting, TOO_FAST_KEY)
+    if row is None or isinstance(row.value, bool) or not isinstance(row.value, int | float):
+        return TOO_FAST
+    return float(row.value)
+
+
+def save_too_fast(session: sa_orm.Session, seconds: float) -> None:
+    """Store the window of ``check_pace``, in seconds; 0 turns the question off."""
+    row = session.get(models.AppSetting, TOO_FAST_KEY) or models.AppSetting(key=TOO_FAST_KEY)
+    row.value = seconds
+    session.add(row)
+    session.commit()
 
 
 def undo(session: sa_orm.Session, action_id: int) -> models.Opportunity:

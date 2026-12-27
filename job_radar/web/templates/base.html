@@ -370,8 +370,8 @@
   // Guards against an accidental second decision (#146, docs/queue.md#too-fast). After a
   // decision the panel opens the next vacancy at once, so a double press would land on it.
   // One decision at a time: presses while one is on its way are dropped. The server answers
-  // 409 to a decision on another vacancy within 2 s of the last one; this asks, No focused,
-  // and Yes sends the same request again with confirmed=1.
+  // 409 to a decision on another vacancy sooner than Settings → Queue allows (0.5 s by
+  // default); this asks, No focused, and Yes sends the same request again with confirmed=1.
   (function () {
     var dialog = document.getElementById("too-fast-dialog");
     // sending: the decision on its way (its request, button and when it was sent); a lost

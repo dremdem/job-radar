@@ -59,12 +59,12 @@ Every decision is logged (`interested`, `ignore`, `applied`, from the panel, the
 
 ### Too fast
 
-After a decision the panel opens the next vacancy at once, so a key pressed twice by accident (`A A`, `I I`, `A` then `X`, a double click) would decide on a vacancy you have not looked at yet. Three guards stop that (#146):
+After a decision the panel opens the next vacancy at once, so a key pressed twice by accident (`A A`, `I I`, `A` then `X`, a double click) would decide on a vacancy you have not looked at yet. Three guards stop that (#146). The window is on the Settings page, **Queue → Ask before a second decision within, s** (0.5 by default, 0 turns the question off; #150):
 
 - **One decision at a time.** While a decision is on its way to the server, more presses are dropped. A held key (auto-repeat) never decides.
-- **Two seconds.** A decision on another vacancy less than 2 seconds after the previous one is not applied. The app asks first:
+- **Half a second.** A decision on another vacancy less than 0.5 seconds after the previous one is not applied. The app asks first:
 
-  > Your last decision was **0.4 s** ago: **applied · Backend Engineer — Acme**. Also mark **ignore · Data Engineer — Globex**?
+  > Your last decision was **0.3 s** ago: **applied · Backend Engineer — Acme**. Also mark **ignore · Data Engineer — Globex**?
 
   **No** is focused, so `Enter`, `N` and `Esc` change nothing. **Yes** (`Y`) applies it. The check lives on the server, so it holds for the panel, the row buttons, the vacancy page and a second tab alike. An undone decision does not count, and changing your mind on the same vacancy is never asked about.
 - **The same decision twice** on one vacancy changes nothing and is logged once.

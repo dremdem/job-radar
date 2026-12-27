@@ -1,6 +1,6 @@
 """Tests for the guard against an accidental second decision: two decisions on different
-vacancies less than two seconds apart are asked about first, and the same decision twice
-changes nothing (#146, docs/queue.md#too-fast).
+vacancies closer than the window (Settings → Queue, 0.5 s by default) are asked about
+first, and the same decision twice changes nothing (#146, #150, docs/queue.md#too-fast).
 """
 
 import datetime as dt
@@ -53,11 +53,34 @@ def test_a_second_decision_on_another_vacancy_too_soon_is_too_fast(session):
     assert too_fast.seconds == pytest.approx(0.4)
 
 
-def test_after_two_seconds_it_is_not_too_fast(session):
+def test_after_half_a_second_it_is_not_too_fast(session):
     one, two = vacancy(session, "Backend Engineer"), vacancy(session, "Data Engineer")
     action = decided(session, one)
-    later = as_utc(action.created_at) + review_undo.TOO_FAST
+    assert review_undo.load_too_fast(session) == 0.5
+    later = as_utc(action.created_at) + dt.timedelta(seconds=0.5)
     review_undo.check_pace(session, two, IGNORE, now=later)
+
+
+def test_the_window_is_a_setting(session):
+    one, two = vacancy(session, "Backend Engineer"), vacancy(session, "Data Engineer")
+    action = decided(session, one)
+    review_undo.save_too_fast(session, 2)
+    with pytest.raises(review_undo.TooFast):
+        review_undo.check_pace(
+            session, two, IGNORE, now=as_utc(action.created_at) + dt.timedelta(seconds=1.5)
+        )
+    # 0 turns the question off
+    review_undo.save_too_fast(session, 0)
+    review_undo.check_pace(session, two, IGNORE, now=as_utc(action.created_at))
+
+
+def test_settings_page_saves_the_window(client, session):
+    page = client.get("/settings").text
+    assert 'name="too_fast"' in page and 'value="0.5"' in page
+    response = client.post("/settings/queue", data={"too_fast": "1.2"})
+    assert response.is_success and 'value="1.2"' in response.text
+    assert review_undo.load_too_fast(session) == 1.2
+    assert client.post("/settings/queue", data={"too_fast": "11"}).status_code == 422
 
 
 def test_changing_your_mind_on_the_same_vacancy_is_not_asked(session):

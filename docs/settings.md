@@ -48,6 +48,10 @@ Settings are stored in the database (`app_settings`), not in `.env`.
 
 **LinkedIn → Pause between requests, From / To** (seconds, 0–600, default 10–40): each guest request to LinkedIn waits a random time in this range; see [linkedin-public-search.md](linkedin-public-search.md). The **LinkedIn log** link next to it shows every request and why fetching stopped.
 
+## Queue
+
+**Ask before a second decision within, s** (0–10, default 0.5): a decision on another vacancy this soon after the previous one is asked about first, so a key pressed twice by accident does not decide on the next vacancy; 0 turns the question off ([queue.md](queue.md#too-fast)).
+
 ## Analytics
 
 **Period**: how long one report of the Analytics page covers: week (the default), two weeks or month. Reports already stored stay when you change it; see [analytics.md](analytics.md#period).

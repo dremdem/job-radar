@@ -73,6 +73,16 @@
     <button type="submit" class="btn btn-primary btn-sm">Save</button>
   </form>
 </section>
+<section class="panel-card" id="queue">
+  <h2 class="section-title">Queue</h2>
+  <p class="small muted">A decision on another vacancy this soon after the previous one is asked about first, so a key pressed twice by accident does not decide on the next vacancy. 0 turns the question off.</p>
+  <form method="post" action="/settings/queue">
+    <div class="form-grid">
+      <label>Ask before a second decision within, s <input type="number" class="form-control form-control-sm" name="too_fast" value="{{ too_fast | round(1) }}" min="0" max="10" step="0.1"></label>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+  </form>
+</section>
 <section class="panel-card" id="analytics">
   <h2 class="section-title">Analytics</h2>
   <p class="small muted">How long one report of the <a href="/analytics">Analytics</a> page covers. A finished period is stored once; reports already stored stay when you change the length. docs/analytics.md</p>
