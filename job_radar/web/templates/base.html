@@ -374,8 +374,10 @@
   // and Yes sends the same request again with confirmed=1.
   (function () {
     var dialog = document.getElementById("too-fast-dialog");
-    // busy: when the decision on its way was sent; a lost answer frees it after 10 s
-    var busy = 0, pending = null, confirmed = null;
+    // sending: the decision on its way (its request, button and when it was sent); a lost
+    // answer frees it after 10 s. The answer is matched by its request, not by the button:
+    // a panel swap removes the button, and htmx then reports the answer on #detail (#148).
+    var sending = null, pending = null, confirmed = null;
     // what isDecision needs, from the detail of a request event
     function sent(event) {
       var config = event.detail.requestConfig || {};
@@ -392,24 +394,26 @@
     }
     document.addEventListener("htmx:confirm", function (event) {
       if (!isDecision(event.detail)) return;
-      if (busy && Date.now() - busy < 10000) { event.preventDefault(); return; }
+      if (sending && Date.now() - sending.at < 10000) { event.preventDefault(); return; }
     });
     document.addEventListener("htmx:beforeRequest", function (event) {
-      if (isDecision(sent(event))) busy = Date.now();
+      if (!isDecision(sent(event))) return;
+      var trigger = event.detail.requestConfig && event.detail.requestConfig.triggeringEvent;
+      sending = {xhr: event.detail.xhr, elt: event.detail.elt, submitter: trigger && trigger.submitter, at: Date.now()};
     });
     document.addEventListener("htmx:configRequest", function (event) {
       if (confirmed && event.detail.elt === confirmed.elt) { event.detail.parameters.confirmed = "1"; confirmed = null; }
     });
     document.addEventListener("htmx:afterRequest", function (event) {
-      if (!isDecision(sent(event))) return;
-      busy = 0;
       var xhr = event.detail.xhr;
-      if (!xhr || xhr.status !== 409) return;
+      if (!sending || !xhr || xhr !== sending.xhr) return;
+      var done = sending;
+      sending = null;
+      if (xhr.status !== 409) return;
       var detail;
       try { detail = JSON.parse(xhr.responseText).detail; } catch (e) { return; }
       if (!detail || !detail.asked) return;
-      var trigger = event.detail.requestConfig && event.detail.requestConfig.triggeringEvent;
-      pending = {elt: event.detail.elt, submitter: trigger && trigger.submitter};
+      pending = {elt: done.elt, submitter: done.submitter};
       document.getElementById("too-fast-seconds").textContent = detail.seconds + " s";
       document.getElementById("too-fast-previous").textContent = detail.previous;
       document.getElementById("too-fast-asked").textContent = detail.asked;
