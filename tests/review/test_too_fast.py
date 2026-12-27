@@ -136,6 +136,10 @@ def test_every_page_has_the_too_fast_dialog(client, session):
     assert 'id="too-fast-dialog"' in html
     # one decision at a time, the 409 opens the dialog, Yes resends with confirmed=1
     assert "htmx:confirm" in html and "confirmed" in html
+    # The answer is matched by its request: after a panel swap htmx reports it on #detail,
+    # not on the button, and matching by the button left every later decision dropped (#148).
+    guard = html[html.index('id="too-fast-dialog"') :]
+    assert "xhr !== sending.xhr" in guard
 
 
 def test_queue_keys_ignore_auto_repeat(client, session):
