@@ -1,6 +1,7 @@
 """Tests for the guard against an accidental second decision: two decisions on different
-vacancies less than two seconds apart are asked about first, and the same decision twice
-changes nothing (#146, docs/queue.md#too-fast).
+vacancies closer than the threshold (0.5 s by default, set on the Settings page) are asked
+about first, and the same decision twice
+changes nothing (#146, #151, docs/queue.md#too-fast).
 """
 
 import datetime as dt
@@ -53,11 +54,47 @@ def test_a_second_decision_on_another_vacancy_too_soon_is_too_fast(session):
     assert too_fast.seconds == pytest.approx(0.4)
 
 
-def test_after_two_seconds_it_is_not_too_fast(session):
+def test_after_the_threshold_it_is_not_too_fast(session):
     one, two = vacancy(session, "Backend Engineer"), vacancy(session, "Data Engineer")
     action = decided(session, one)
     later = as_utc(action.created_at) + review_undo.TOO_FAST
     review_undo.check_pace(session, two, IGNORE, now=later)
+
+
+def test_the_default_threshold_is_half_a_second(session):
+    assert review_undo.load_too_fast(session) == dt.timedelta(seconds=0.5)
+    one, two = vacancy(session, "Backend Engineer"), vacancy(session, "Data Engineer")
+    action = decided(session, one)
+    review_undo.check_pace(
+        session, two, IGNORE, now=as_utc(action.created_at) + dt.timedelta(seconds=0.6)
+    )
+
+
+def test_a_stored_threshold_is_used(session):
+    review_undo.save_too_fast(session, 3)
+    assert review_undo.load_too_fast(session) == dt.timedelta(seconds=3)
+    one, two = vacancy(session, "Backend Engineer"), vacancy(session, "Data Engineer")
+    action = decided(session, one)
+    with pytest.raises(review_undo.TooFast):
+        review_undo.check_pace(
+            session, two, IGNORE, now=as_utc(action.created_at) + dt.timedelta(seconds=2.5)
+        )
+
+
+def test_zero_never_asks(session):
+    review_undo.save_too_fast(session, 0)
+    one, two = vacancy(session, "Backend Engineer"), vacancy(session, "Data Engineer")
+    action = decided(session, one)
+    review_undo.check_pace(session, two, IGNORE, now=as_utc(action.created_at))
+
+
+def test_the_settings_page_saves_the_threshold(client, session):
+    assert 'name="too_fast" value="0.5"' in client.get("/settings").text
+    assert client.post("/settings/review", data={"too_fast": "1.5"}).is_success
+    assert review_undo.load_too_fast(session) == dt.timedelta(seconds=1.5)
+    assert 'name="too_fast" value="1.5"' in client.get("/settings").text
+    assert client.post("/settings/review", data={"too_fast": "11"}).status_code == 422
+    assert client.post("/settings/review", data={"too_fast": "-1"}).status_code == 422
 
 
 def test_changing_your_mind_on_the_same_vacancy_is_not_asked(session):
@@ -74,6 +111,8 @@ def test_an_undone_decision_does_not_count(session):
 
 
 def test_the_state_route_asks_before_a_second_decision(client, session):
+    # a wide window, so two requests in a row stay inside it on a slow machine
+    review_undo.save_too_fast(session, 5)
     one, two = vacancy(session, "Backend Engineer"), vacancy(session, "Data Engineer", "Globex")
     assert client.post(
         f"/opportunities/{one.id}/state", data={"state": "applied", "from": "panel"}
@@ -98,6 +137,8 @@ def test_the_state_route_asks_before_a_second_decision(client, session):
 
 
 def test_the_ignore_reason_route_asks_too(client, session):
+    # a wide window, so two requests in a row stay inside it on a slow machine
+    review_undo.save_too_fast(session, 5)
     one, two = vacancy(session, "Backend Engineer"), vacancy(session, "Data Engineer")
     client.post(f"/opportunities/{one.id}/state", data={"state": "applied", "from": "panel"})
     data = {"action": "ignore", "kind": "salary", "from": "panel"}

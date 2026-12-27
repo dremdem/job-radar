@@ -106,6 +106,16 @@
   </form>
 </section>
 <section class="panel-card">
+  <h2 class="section-title">Review</h2>
+  <p class="small muted">A decision on another vacancy this soon after the last one is asked about first, so a key pressed twice does not decide on the next vacancy. 0 never asks.</p>
+  <form method="post" action="/settings/review">
+    <div class="form-grid">
+      <label>Ask before a second decision within, s <input type="number" class="form-control form-control-sm" name="too_fast" value="{{ too_fast | round(1) }}" min="0" max="10" step="0.1"></label>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+  </form>
+</section>
+<section class="panel-card">
   <h2 class="section-title">Capture</h2>
   <p class="small muted">After the bookmarklet saved a page, its tab shows the result and closes itself. <a href="/capture">Capture</a></p>
   <form method="post" action="/settings/capture">

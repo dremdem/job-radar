@@ -17,6 +17,7 @@ import job_radar.profile.stack as profile_stack
 import job_radar.profile.titles as profile_titles
 import job_radar.profile.variants as profile_variants
 import job_radar.review.auto_ignore as review_auto_ignore
+import job_radar.review.undo as review_undo
 import job_radar.sources.linkedin.chrome as linkedin_chrome
 import job_radar.sources.linkedin.public as linkedin_public
 import job_radar.web.context as web_context
@@ -282,4 +283,19 @@ def save_capture_settings(
     context = web_context.settings_context(session, settings) | {
         "message": "Capture setting saved."
     }
+    return web_templating.templates.TemplateResponse(request, "settings.html", context)
+
+
+@router.post("/settings/review", response_class=fastapi_responses.HTMLResponse)
+def save_review_settings(
+    settings: web_deps.SettingsDep,
+    request: fastapi.Request,
+    session: web_deps.SessionDep,
+    too_fast: t.Annotated[
+        float, fastapi.Form(ge=0, le=review_undo.TOO_FAST_MAX)
+    ] = review_undo.TOO_FAST.total_seconds(),
+) -> fastapi_responses.HTMLResponse:
+    # how close two decisions may come before the page asks (#146, #151)
+    review_undo.save_too_fast(session, too_fast)
+    context = web_context.settings_context(session, settings) | {"message": "Review setting saved."}
     return web_templating.templates.TemplateResponse(request, "settings.html", context)

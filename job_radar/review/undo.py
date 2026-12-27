@@ -9,8 +9,9 @@ newest action not undone yet, ``describe`` says it in one line for the confirmat
 reason note the action added. Undo refuses (``UndoConflict``) when the vacancy changed
 since, so it never overwrites a newer state.
 ``check_pace`` guards against an accidental second decision (#146): a decision on another
-vacancy less than ``TOO_FAST`` after the last one raises ``TooFast``, and the routes ask
-you first (docs/queue.md#too-fast).
+vacancy less than the threshold after the last one raises ``TooFast``, and the routes ask
+you first (docs/queue.md#too-fast). The threshold is ``TOO_FAST`` (0.5 s) unless the Settings
+page stored another (``load_too_fast`` / ``save_too_fast``, #151).
 The web route is ``POST /undo`` in ``web/routes/queue.py``; the key is Z.
 See docs/queue.md#undo.
 
@@ -39,8 +40,13 @@ STATE_LABELS = {
 
 # Two decisions on different vacancies closer than this are asked about first (#146):
 # after a decision the panel opens the next vacancy at once, so a key pressed twice by
-# accident would land on a vacancy you have not looked at.
-TOO_FAST = dt.timedelta(seconds=2)
+# accident would land on a vacancy you have not looked at. The default; the Settings page
+# changes it (#151), 0 turns the question off.
+TOO_FAST = dt.timedelta(seconds=0.5)
+# the app setting that keeps the threshold, in seconds
+PACE_KEY = "review_pace"
+# the most the Settings page accepts, in seconds
+TOO_FAST_MAX = 10.0
 
 
 class UndoConflict(ValueError):
@@ -48,7 +54,7 @@ class UndoConflict(ValueError):
 
 
 class TooFast(ValueError):
-    """A decision came less than ``TOO_FAST`` after the last one, on another vacancy.
+    """A decision came less than the threshold after the last one, on another vacancy.
 
     Raised by ``check_pace``; the routes answer 409 and the page asks whether you meant
     it. ``previous`` and ``asked`` are one-line descriptions as in the undo confirmation.
@@ -144,6 +150,25 @@ def describe(
     return f"{what} · {opportunity.title} — {opportunity.company.name}"
 
 
+def load_too_fast(session: sa_orm.Session) -> dt.timedelta:
+    """The threshold of ``check_pace``: the one saved on the Settings page, else ``TOO_FAST``."""
+    row = session.get(models.AppSetting, PACE_KEY)
+    value = row.value.get("too_fast") if row and isinstance(row.value, dict) else None
+    if isinstance(value, int | float) and not isinstance(value, bool) and value >= 0:
+        return dt.timedelta(seconds=value)
+    return TOO_FAST
+
+
+def save_too_fast(session: sa_orm.Session, seconds: float) -> None:
+    """Store the threshold of ``check_pace``, in seconds (0 turns the question off)."""
+    if not 0 <= seconds <= TOO_FAST_MAX:
+        raise ValueError(f"The threshold must be from 0 to {TOO_FAST_MAX:g} s")
+    row = session.get(models.AppSetting, PACE_KEY) or models.AppSetting(key=PACE_KEY)
+    row.value = {"too_fast": seconds}
+    session.add(row)
+    session.commit()
+
+
 def check_pace(
     session: sa_orm.Session,
     opportunity: models.Opportunity,
@@ -152,7 +177,8 @@ def check_pace(
     now: dt.datetime | None = None,
 ) -> None:
     """Raise ``TooFast`` when the newest decision not undone was on another vacancy less
-    than ``TOO_FAST`` ago (#146).
+    than the threshold ago (``load_too_fast``: 0.5 s unless set on the Settings page; #146,
+    #151).
 
     A decision on the same vacancy is never too fast: that is changing your mind.
     ``reason`` is the ignore reason about to be added (not stored), only for the text.
@@ -166,7 +192,9 @@ def check_pace(
     if created.tzinfo is None:
         created = created.replace(tzinfo=dt.UTC)
     since = now - created
-    if since >= TOO_FAST:
+    limit = load_too_fast(session)
+    # 0 turns the question off
+    if not limit or since >= limit:
         return
     what = STATE_LABELS[state]
     if reason is not None:
