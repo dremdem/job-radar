@@ -62,8 +62,9 @@ TABS: dict[str, tuple[str, list[models.OpportunityState] | None]] = {
 DEFAULT_TAB = "review"
 # The sort switch: key -> label (#199, #207).
 SORTS = {"score": "Score", "claude": "Claude %", "recent": "Last action"}
-# A tab's own default sort; the rest open by score. Applied by Claude's match % (#91).
-TAB_SORTS = {"applied": "claude"}
+# A tab's own default sort; the rest open by score. To review (#155) and Applied (#91)
+# by Claude's match %.
+TAB_SORTS = {"review": "claude", "applied": "claude"}
 PER_PAGE = (25, 50, 100, 200)
 DEFAULT_PER_PAGE = 50
 
