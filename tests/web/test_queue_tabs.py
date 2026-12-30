@@ -438,6 +438,39 @@ def test_applied_tab_sorts_by_claude_match_by_default(client, session):
     assert [text.index(t) for t in order] == sorted(text.index(t) for t in order)
     assert 'class="col-filter" name="sort" value="score"' in text
     # Another tab keeps the score order and does not inherit Applied's default.
-    text = client.get("/?tab=review").text
-    assert '<a href="/?tab=review" class="active" aria-current="true">Score</a>' in text
+    text = client.get("/?tab=interested").text
+    assert '<a href="/?tab=interested" class="active" aria-current="true">Score</a>' in text
     assert 'href="/?tab=applied"' in text
+
+
+def test_review_tab_sorts_by_claude_match_by_default(client, session):
+    # To review opens by Claude's match %, unanalysed at the bottom (#155).
+    def queued(title: str, score: float, match: int | None):
+        o = add(session, title)
+        o.score = score
+        if match is not None:
+            session.add(
+                models.ClaudeAnalysis(
+                    opportunity=o,
+                    model="m",
+                    prompt_version="v",
+                    state="done",
+                    result={"verdict": "maybe", "match": match},
+                )
+            )
+        return o
+
+    queued("Top score role", 9.5, 20)
+    queued("High match role", 4.0, 90)
+    queued("Unanalysed role", 8.0, None)
+    session.commit()
+    for url in ("/", "/?tab=review"):
+        text = client.get(url).text
+        order = ["High match role", "Top score role", "Unanalysed role"]
+        assert [text.index(t) for t in order] == sorted(text.index(t) for t in order)
+        assert '<a href="/?tab=review" class="active" aria-current="true">Claude %</a>' in text
+    # Score stays one click away and explicit in the URL.
+    assert 'href="/?tab=review&amp;sort=score"' in text
+    text = client.get("/?tab=review&sort=score").text
+    order = ["Top score role", "Unanalysed role", "High match role"]
+    assert [text.index(t) for t in order] == sorted(text.index(t) for t in order)
