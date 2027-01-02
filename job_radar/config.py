@@ -95,6 +95,11 @@ class Settings(pydantic_settings.BaseSettings):
     claude_worker: bool = True
     # its sessions, apart from your own
     claude_workdir: pathlib.Path = pathlib.Path("data/claude")
+    # The Unix socket of the speech-to-text service behind the Dictate button of the chat
+    # (docs/dictation.md); the button is drawn only while the socket is there.
+    dictation_socket: pathlib.Path = pathlib.Path(
+        "~/.local/state/voice-paste/docker-transcribe.sock"
+    )
     # Local-only diagnostics of bookmarklet captures (git-ignored), see docs/linkedin-capture.md.
     capture_debug_dir: pathlib.Path = pathlib.Path("data/capture_debug")
 

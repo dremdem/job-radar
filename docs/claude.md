@@ -75,6 +75,7 @@ Every quote is checked against the description, as for the local model. A quote 
 | `.env` | `JOB_RADAR_CV_PATH`, `JOB_RADAR_CV_DIR` | none: without a CV, the analysis says there is none |
 | `.env` | `JOB_RADAR_CLAUDE_COMMAND` | `claude` |
 | `.env` | `JOB_RADAR_CLAUDE_WORKER` | `true`; set `false` on a test server over a copy of the database, so it never runs the queue a second time |
+| `.env` | `JOB_RADAR_DICTATION_SOCKET` | `~/.local/state/voice-paste/docker-transcribe.sock`: the speech-to-text service behind **🎤 Dictate** in the chat ([dictation.md](dictation.md#what-it-needs)) |
 
 You need Claude Code installed and logged in on this machine (`claude` in a terminal, once).
 
@@ -95,6 +96,7 @@ Every vacancy has its own page, `/opportunities/<id>`: the **page →** link nex
 - Every message is stored in `claude_messages` and shown on every visit. Each Claude answer has a **Copy** button that puts its plain text on the clipboard in one tap. Text meant to be sent or pasted (a cover letter, a reply, an answer to an application form question, #61) Claude puts in a fenced block, shown framed in the chat; Copy then takes only that block, without the notes around it (several blocks are joined by a blank line). An answer without a block is copied whole (#54). Links in an answer (`https://…` and Markdown `[text](url)`) are clickable and open in a new tab.
 - **No analysis needed** (#85). The chat is on every vacancy page, also for one without a description, like a vacancy added by hand after a recruiter wrote on Telegram. Without a finished analysis the first question starts a chat-only Claude session (a `claude_analyses` row with state `chat` and no result); its first message carries your CV and profile, the title, company, location, salary, links, the description if there is one, and what happened so far (the vacancy's events and notes, applications and rejections at the company), then your question. Later questions resume that session. A chat-only session is not an analysis: the page does not show it as one, it does not count towards the daily cap, and a description that arrives later is still analyzed. Once an analysis is finished, new questions continue the analysis session; the earlier messages stay on the page. Paste a recruiter's questions straight into the box.
 - **Ctrl+Enter** (**⌘+Enter** on a Mac) sends the message, like **Ask Claude**; plain **Enter** is a new line. A second press while the message is still being sent does nothing, and an empty box is not sent.
+- **🎤 Dictate** (or `M`) records from the microphone and puts the recognized text into the box; you send it yourself. It needs a speech-to-text service on the same machine and is not drawn without one: [dictation.md](dictation.md).
 - **Quick prompts**. Buttons above the chat box put a ready question into it; edit it if you like, then press **Ask Claude**. The buttons never send anything themselves.
 
   | Button | Asks for |
@@ -107,7 +109,7 @@ Every vacancy has its own page, `/opportunities/<id>`: the **page →** link nex
 
   The prompts live in `job_radar/ai/claude/prompt.py` (`QUICK_PROMPTS`).
 
-Sending a message keeps the panel or the page where it is and the cursor in the text box: the redraws of the chat do not scroll.
+Sending a message keeps the panel or the page where it is and the cursor in the text box: the redraws of the chat do not scroll. The box also keeps what you type while Claude thinks: its text, cursor and focus survive every redraw of the chat and of the panel, and the text waits for its vacancy while the panel shows another one ([dictation.md](dictation.md#the-box-keeps-its-text)).
 
 **When the answer comes** (#89). The chat checks every 3 s while a question waits. When Claude's answer (or a failure) arrives:
 - the page is in front: it goes to the end of the chat with the cursor in the box, like `C`; not when the cursor is in another field, such as a note;

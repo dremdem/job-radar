@@ -10,6 +10,7 @@ import typing as t
 import fastapi
 import sqlalchemy.orm as sa_orm
 
+import job_radar.ai.dictation as ai_dictation
 import job_radar.config as config
 import job_radar.jobs.advice_job as jobs_advice_job
 import job_radar.jobs.description_job as jobs_description_job
@@ -52,3 +53,4 @@ ChromeRunnerDep = t.Annotated[
 StartDescriptionsDep = t.Annotated[
     cabc.Callable[[], bool], fastapi.Depends(_from_state("start_descriptions"))
 ]
+TranscriberDep = t.Annotated[ai_dictation.SpeechToText, fastapi.Depends(_from_state("transcriber"))]

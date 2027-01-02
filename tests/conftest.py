@@ -55,6 +55,15 @@ def cv_dir(tmp_path) -> pathlib.Path:
 
 
 @pytest.fixture(autouse=True)
+def no_dictation_service(tmp_path, monkeypatch) -> pathlib.Path:
+    """Where the socket of the dictation service is looked for in tests: a path with
+    nothing there, never the service of the developer's own machine."""
+    path = tmp_path / "dictation.sock"
+    monkeypatch.setenv("JOB_RADAR_DICTATION_SOCKET", str(path))
+    return path
+
+
+@pytest.fixture(autouse=True)
 def no_claude_cli(monkeypatch) -> None:
     """A sync in a test never starts the real Claude Code, even where it is installed:
     the conclusion on what to learn is tested with a fake runner."""

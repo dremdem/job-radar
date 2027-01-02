@@ -6,9 +6,9 @@ history and chat; Applications, Log, Analytics, Skills, Memory, Profile and Sett
 LinkedIn request log. Buttons post to small endpoints (``/sync``, ``/descriptions``,
 ``/chrome-fill``, ``/claude/analyze``) that start background work and report its status
 for htmx to poll.
-``/api/capture`` receives pages from the bookmarklet. ``/favicon.svg`` is the tab
-icon (``favicon.svg`` next to this module). See docs/queue.md and
-docs/settings.md.
+``/api/capture`` receives pages from the bookmarklet and ``/api/dictation`` a recording
+of the Dictate button of the chat. ``/favicon.svg`` is the tab icon (``favicon.svg`` next
+to this module). See docs/queue.md and docs/settings.md.
 
 Usage:
     import job_radar.web.app as web_app
@@ -25,6 +25,7 @@ import fastapi.responses as fastapi_responses
 
 import job_radar.ai.claude.analysis as claude_analysis
 import job_radar.ai.claude.runner as jr_claude_runner
+import job_radar.ai.dictation as ai_dictation
 import job_radar.analytics.dynamics as analytics_dynamics
 import job_radar.analytics.reports as analytics_reports
 import job_radar.config as config
@@ -37,6 +38,7 @@ import job_radar.web.routes.analytics as routes_analytics
 import job_radar.web.routes.applications as routes_applications
 import job_radar.web.routes.capture as routes_capture
 import job_radar.web.routes.claude as routes_claude
+import job_radar.web.routes.dictation as routes_dictation
 import job_radar.web.routes.jobs as routes_jobs
 import job_radar.web.routes.log as routes_log
 import job_radar.web.routes.queue as routes_queue
@@ -66,6 +68,7 @@ def create_app(
     start_worker: bool = True,
     description_runner: cabc.Callable[[jobs_description_job.DescriptionJob], None] | None = None,
     chrome_runner: cabc.Callable[[jobs_description_job.DescriptionJob], None] | None = None,
+    transcriber: ai_dictation.SpeechToText | None = None,
 ) -> fastapi.FastAPI:
     """``start_worker=False``: tests drive the Claude worker with ``run_once``."""
     settings = settings or config.get_settings()
@@ -135,6 +138,8 @@ def create_app(
     app.state.chrome_job = chrome_job
     app.state.chrome_runner = chrome_runner
     app.state.start_descriptions = start_descriptions
+    # Speech to text for the Dictate button of the chat (docs/dictation.md); tests pass a fake.
+    app.state.transcriber = transcriber or ai_dictation.Transcriber(settings.dictation_socket)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -148,6 +153,7 @@ def create_app(
 
     app.include_router(routes_queue.router)
     app.include_router(routes_claude.router)
+    app.include_router(routes_dictation.router)
     app.include_router(routes_settings.router)
     app.include_router(routes_jobs.router)
     app.include_router(routes_capture.router)
