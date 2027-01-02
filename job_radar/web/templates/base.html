@@ -725,6 +725,7 @@
   // whatever chat is on the screen: the server always draws the buttons idle.
   (function () {
     var IDLE = "🎤 Dictate", LIMIT = 10 * 60 * 1000;
+    var STOPPED = "Stopped before the text came. The recording is kept.";
     var TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
     // {id: the vacancy, phase: opening | recording | sending | failed, ...}; null: idle
     var rec = null, ticker = null, held = null;
@@ -759,7 +760,7 @@
       p.main.classList.toggle("btn-danger", phase === "recording");
       p.main.classList.toggle("btn-outline-secondary", phase !== "recording");
       p.label.textContent = phase === "recording" ? "■ Stop " + clock() : phase === "sending" ? "Transcribing…" : IDLE;
-      p.cancel.hidden = !(phase === "opening" || phase === "recording");
+      p.cancel.hidden = phase === "idle" || phase === "failed";
       p.retry.hidden = p.discard.hidden = phase !== "failed";
       p.note.textContent = phase === "opening" ? "Waiting for the microphone: allow it if the browser asks."
         : phase === "failed" ? rec.reason : phase === "idle" ? message : "";
@@ -844,7 +845,14 @@
       // its "stop" brings the last data; an ended one has fired it already
       if (rec.recorder.state !== "inactive") rec.recorder.stop();
     }
+    // Cancel drops a recording. Once it is on its way to the text there is nothing to
+    // drop but the wait, as when the network went after Stop: the recording is kept.
     function cancel() {
+      if (rec && rec.phase === "sending") {
+        rec.stopped = true;
+        if (rec.abort) rec.abort.abort();
+        return;
+      }
       if (!live()) return;
       var mine = rec;
       rec = null;
@@ -852,6 +860,14 @@
       if (mine.recorder && mine.recorder.state !== "inactive") mine.recorder.stop();
       release(mine.stream);
       render("");
+    }
+    // The recording stays in the page for Try again.
+    function failed(mine, reason) {
+      mine.phase = "failed";
+      mine.reason = reason;
+      mine.stopped = false;
+      mine.abort = null;
+      render();
     }
     function recorded(mine) {
       // the browser's recording mark goes out here, not when the text comes
@@ -861,13 +877,20 @@
       mine.recorder = mine.stream = mine.chunks = null;
       watching(false);
       if (!mine.blob.size) { rec = null; render("Nothing was recorded."); return; }
-      send();
+      // Cancel came before the recorder gave its last data
+      if (mine.stopped) failed(mine, STOPPED); else send();
     }
     function send() {
       var mine = rec;
       mine.phase = "sending";
+      mine.abort = window.AbortController ? new AbortController() : null;
       render();
-      fetch("/api/dictation", {method: "POST", headers: {"Content-Type": mine.blob.type || "application/octet-stream"}, body: mine.blob}).then(function (response) {
+      fetch("/api/dictation", {
+        method: "POST",
+        headers: {"Content-Type": mine.blob.type || "application/octet-stream"},
+        body: mine.blob,
+        signal: mine.abort ? mine.abort.signal : undefined
+      }).then(function (response) {
         return response.json().then(null, function () { return null; }).then(function (data) {
           return {ok: response.ok, data: data || {}};
         });
@@ -875,15 +898,10 @@
         return {ok: false, data: {detail: "Job Radar did not answer."}};
       }).then(function (result) {
         if (rec !== mine) return;
-        if (!result.ok) {
-          // the recording stays for Try again
-          mine.phase = "failed";
-          mine.reason = typeof result.data.detail === "string" && result.data.detail || "The recognition failed.";
-          render();
-          return;
-        }
-        rec = null;
-        done(mine.id, String(result.data.text || "").trim());
+        // also when Cancel cut an answer that had begun: that is not "nothing was heard"
+        if (mine.stopped) failed(mine, STOPPED);
+        else if (!result.ok) failed(mine, typeof result.data.detail === "string" && result.data.detail || "The recognition failed.");
+        else { rec = null; done(mine.id, String(result.data.text || "").trim()); }
       });
     }
     function busy() {

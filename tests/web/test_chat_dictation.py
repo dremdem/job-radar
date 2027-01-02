@@ -24,16 +24,19 @@ BOX = "#claude-section textarea[name=text]"
 IDLE = "🎤 Dictate"
 
 # A microphone that opens at once (or is refused, or keeps the page waiting), a recorder
-# that gives 12 bytes when stopped (nothing with mic.empty; mic.broken: it does not start),
-# and a server whose answers the test queues up: {status, body}, "hold" (answered later
-# through window.pending) or "offline".
+# that gives 12 bytes when stopped (nothing with mic.empty; mic.broken: it does not start;
+# mic.slow: it gives them when the test calls mic.finish), and a server whose answers the
+# test queues up: {status, body}, "hold" (answered later through window.pending), "half"
+# (the answer began and its body does not come) or "offline". window.aborted counts the
+# requests the page gave up.
 STUB = """() => {
   window.mic = {asked: 0, open: 0, refuse: null, wait: false, grant: null, empty: false,
-                broken: false};
+                broken: false, slow: false, finish: null};
   window.recorders = [];
   window.posts = [];
   window.answers = [];
   window.pending = [];
+  window.aborted = 0;
   const stream = () => {
     let live = true;
     window.mic.open++;
@@ -63,12 +66,13 @@ STUB = """() => {
     stop() {
       if (this.state === "inactive") return;
       this.state = "inactive";
-      setTimeout(() => {
+      const finish = () => {
         const data = new Event("dataavailable");
         data.data = new Blob(window.mic.empty ? [] : ["spoken words"], {type: this.mimeType});
         this.dispatchEvent(data);
         this.dispatchEvent(new Event("stop"));
-      }, 0);
+      };
+      if (window.mic.slow) window.mic.finish = finish; else setTimeout(finish, 0);
     }
   };
   window.fetch = (url, options) => {
@@ -76,9 +80,19 @@ STUB = """() => {
                        type: options.headers["Content-Type"], size: options.body.size});
     const answer = window.answers.length ? window.answers.shift() : {status: 200, body: {text: ""}};
     const response = a => new Response(JSON.stringify(a.body), {status: a.status});
+    // a request the page gives up fails as the browser's own does
+    const given_up = new Promise((resolve, reject) => {
+      options.signal.addEventListener("abort", () => {
+        window.aborted++;
+        reject(new DOMException("The user aborted a request.", "AbortError"));
+      });
+    });
     if (answer === "offline") return Promise.reject(new TypeError("Failed to fetch"));
     if (answer === "hold")
-      return new Promise(resolve => window.pending.push(a => resolve(response(a))));
+      return Promise.race([given_up, new Promise(resolve => {
+        window.pending.push(a => resolve(response(a)));
+      })]);
+    if (answer === "half") return Promise.resolve({ok: true, status: 200, json: () => given_up});
     return Promise.resolve(response(answer));
   };
   // what the page would have sent to Claude
@@ -182,7 +196,6 @@ def test_dictate_puts_the_text_at_the_cursor_and_sends_nothing(client, session, 
     part(page, "main").click()
     page.wait_for_function("window.posts.length === 1")
     assert label(page) == "Transcribing…" and part(page, "main").is_disabled()
-    assert not part(page, "cancel").is_visible()
     # the microphone is released at Stop, not when the text comes
     assert page.evaluate("window.mic.open") == 0
     assert page.evaluate("window.posts[0]") == {
@@ -333,6 +346,56 @@ def test_a_server_that_does_not_answer_keeps_the_recording_too(client, session, 
     wait_label(page, IDLE)
     assert part(page, "main").is_visible() and note(page) == ""
     assert page.evaluate("window.posts.length") == 1
+
+
+@pytest.mark.parametrize("answer", ["hold", "half"])
+def test_cancel_while_the_text_is_awaited_keeps_the_recording(
+    client, session, tmp_path, browser, answer
+):
+    page, _ = vacancy_page(browser, client, session, tmp_path)
+    page.locator(BOX).fill("as it was")
+    # the network went after Stop: the answer does not come, or began and does not end
+    page.evaluate("a => window.answers.push(a)", answer)
+    part(page, "main").click()
+    wait_recording(page)
+    part(page, "main").click()
+    page.wait_for_function("window.posts.length === 1")
+    assert label(page) == "Transcribing…" and part(page, "cancel").is_visible()
+    part(page, "cancel").click()
+    page.wait_for_function("document.querySelector('[data-dictate=retry]').hidden === false")
+    # the wait is over, and so is the request; what was said is not lost
+    assert "Stopped before the text came" in note(page) and "kept" in note(page)
+    assert page.evaluate("window.aborted") == 1
+    assert part(page, "discard").is_visible() and not part(page, "cancel").is_visible()
+    assert page.locator(BOX).input_value() == "as it was"
+    says(page, "Теперь дошло.")
+    part(page, "retry").click()
+    wait_box(page, "as it was Теперь дошло.")
+    assert page.evaluate("window.posts.map(p => p.size)") == [12, 12]
+    assert page.evaluate("window.recorders.length") == 1
+    assert label(page) == IDLE and note(page) == ""
+
+
+def test_cancel_before_the_recording_is_whole_keeps_it_too(client, session, tmp_path, browser):
+    page, _ = vacancy_page(browser, client, session, tmp_path)
+    # a recorder that takes its time to hand over what it recorded
+    page.evaluate("window.mic.slow = true")
+    part(page, "main").click()
+    wait_recording(page)
+    part(page, "main").click()
+    wait_label(page, "Transcribing…")
+    part(page, "cancel").click()
+    assert label(page) == "Transcribing…"
+    page.evaluate("window.mic.finish()")
+    page.wait_for_function("document.querySelector('[data-dictate=retry]').hidden === false")
+    assert "kept" in note(page)
+    # nothing went to the server, and the microphone is closed
+    assert page.evaluate("[window.posts.length, window.mic.open]") == [0, 0]
+    says(page, "Сказано один раз.")
+    part(page, "retry").click()
+    wait_box(page, "Сказано один раз.")
+    assert page.evaluate("window.posts.map(p => p.size)") == [12]
+    assert label(page) == IDLE and note(page) == ""
 
 
 def test_nothing_heard_leaves_the_box_alone(client, session, tmp_path, browser):

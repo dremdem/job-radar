@@ -11,7 +11,7 @@ It works the same in the queue panel and on the vacancy page, on a computer and 
 3. Press **■ Stop** (or `M`, `Space` or `Enter`). The text comes back in a second or two and lands in the box.
 
 - **Where the text goes.** Where the cursor was in the box, replacing a selection if there is one, with a space added on either side where words would stick together. A box that was not touched gets it at the end. On a computer the cursor is then in the box, right after the text; on a phone the keyboard is not brought up.
-- **Cancel** drops the recording. Nothing is sent anywhere.
+- **Cancel** while you speak drops the recording: nothing is sent anywhere. After **Stop**, while the text is awaited, it ends the wait and keeps the recording ([below](#when-the-recognition-fails)).
 - **Nothing was heard**: the page says so and leaves the box alone.
 - **A long recording** stops by itself after 10 minutes and is recognized like any other.
 - **The keys belong to the recording** while it runs: `M`, `Space` or `Enter` stop it, and the keys of the queue (`J`, `K`, `I`, `X`, `A` and the others) do nothing, so a stray key cannot decide a vacancy while you speak. Typing in a field works as usual.
@@ -21,6 +21,8 @@ It works the same in the queue panel and on the vacancy page, on a computer and 
 ## When the recognition fails
 
 The recording stays in the page. The line under the buttons says why it failed and offers **Try again**, which sends the same recording once more, and **Discard**. So a service that was restarting costs a second press, not the speech.
+
+The same when the text does not come at all, as on a phone that lost the network right after **Stop**: **Cancel** ends the wait, and the recording is kept for **Try again**.
 
 ## What it needs
 
@@ -68,5 +70,7 @@ The text also waits for its vacancy: move to another one in the panel and come b
 **"The dictation service is not running".** The socket is there but nothing answers on it, which is what a stopped service leaves behind. Start the service and press **Try again**.
 
 **"Job Radar did not answer".** The page could not reach the server: the network dropped, or the server was restarting. The recording is kept: press **Try again**.
+
+**"Transcribing…" does not end.** The recording or its answer is stuck on the way, usually on a weak mobile network. Press **Cancel**: the wait ends, the recording is kept, and **Try again** sends it once more.
 
 **The text is in the wrong language or garbled.** Check the language of the explanations in Settings; the quality itself is the model of the service.
