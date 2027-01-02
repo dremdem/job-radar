@@ -190,6 +190,9 @@
     .chat .msg-assistant { border-left-color: #3c9d5d; }
     .chat .msg-text { white-space: pre-wrap; }
     .chat .paste { display: block; margin: 4px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
+    /* Dictation in the chat (#157): its line takes no room until it says something. */
+    .dictate-note { margin: 6px 0 0; color: var(--muted); }
+    .dictate-note:empty { display: none; }
     .sync-steps { list-style: none; margin: 4px 0; padding: 0; }
     .sync-steps .step-icon { display: inline-block; min-width: 1.6em; }
     .sync-steps .step-failed, .neg { color: #d0583c; }
@@ -254,6 +257,8 @@
       .chips input[name=comment] { flex: 1 1 140px; min-width: 0; }
       .desc-text, .msg-text { overflow-wrap: anywhere; }
       td a, li { overflow-wrap: anywhere; }
+      /* under the buttons of the chat, not squeezed in beside them (#157) */
+      .chat-hint { display: block; margin-top: 6px; }
     }
     /* Pages in the inbox look (#168). */
     .page-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin: 8px 0 20px; }
@@ -561,7 +566,8 @@
         // the box at the bottom, the last messages right above it
         el.scrollIntoView({block: "end", behavior: "instant"});
         var box = el.querySelector("textarea[name=text]");
-        if (box) box.focus({preventScroll: true});
+        // not while a dictation records: its keys would be typed into the box (#157)
+        if (box && !(window.jrDictating && window.jrDictating())) box.focus({preventScroll: true});
       } else {
         el.scrollIntoView({block: "start", behavior: "instant"});
       }
@@ -652,19 +658,313 @@
       if (Notification.permission === "default") Notification.requestPermission();
     }, true);
   })();
-  // Keep typing in the Claude chat after its section is redrawn (#188).
+  // The message box of the Claude chat keeps its text, its cursor and the focus when its
+  // section or the whole panel is drawn again (#188, #157): the server always sends an
+  // empty box, and the section comes again every 3 s while an answer is pending. The text
+  // waits for its vacancy while the panel shows another one, and goes when the message is
+  // sent. Nothing is stored: a reload starts with empty boxes (docs/dictation.md).
   (function () {
-    var hadFocus = false;
+    var drafts = {}, leaving = null;
+    function box() { return document.querySelector("#claude-section textarea[name=text]"); }
+    function vacancy(field) {
+      var section = field && field.closest("#claude-section");
+      return section && section.dataset.opportunity || null;
+    }
+    // A message on its way to Claude is not a draft any more, and its answer is the
+    // section that has it in the chat.
+    function sent(field, detail, id) {
+      var request = detail.requestConfig || {};
+      if (String(request.verb).toLowerCase() === "post" && request.path === "/opportunities/" + id + "/chat") return true;
+      return !!field.form && field.form.classList.contains("htmx-request");
+    }
     document.body.addEventListener("htmx:beforeSwap", function (event) {
-      if (event.detail.target && event.detail.target.id === "claude-section")
-        hadFocus = event.detail.target.contains(document.activeElement);
+      var field = box(), id = vacancy(field);
+      leaving = null;
+      if (!id || !event.detail.shouldSwap) return;
+      if (field.value && !sent(field, event.detail, id))
+        drafts[id] = {value: field.value, start: field.selectionStart, end: field.selectionEnd};
+      else delete drafts[id];
+      leaving = {id: id, focused: document.activeElement === field};
     });
-    document.body.addEventListener("htmx:afterSettle", function () {
-      if (!hadFocus) return;
-      hadFocus = false;
-      var box = document.querySelector("#claude-section textarea[name=text]");
-      if (box) box.focus({preventScroll: true});
+    // Right after the swap, not when htmx settles 20 ms later: a key pressed in between
+    // would land outside the box, where a letter is a key of the queue.
+    document.body.addEventListener("htmx:afterSwap", function () {
+      var was = leaving, field = box(), id = vacancy(field);
+      leaving = null;
+      if (!id) return;
+      var draft = drafts[id];
+      if (draft && !field.value) {
+        field.value = draft.value;
+        field.setSelectionRange(draft.start, draft.end);
+      }
+      if (was && was.focused && was.id === id && document.activeElement !== field) field.focus({preventScroll: true});
     });
+    // Dictated text (below): into the box of that vacancy where its cursor is, or, when
+    // the panel shows another vacancy, into the text that waits for it. Words do not
+    // stick together. Returns the box when the text is on the screen.
+    window.jrChatInsert = function (id, text) {
+      var field = box(), shown = vacancy(field) === String(id);
+      var now = shown ? {value: field.value, start: field.selectionStart, end: field.selectionEnd}
+                      : drafts[id] || {value: "", start: 0, end: 0};
+      var before = now.value.slice(0, now.start), after = now.value.slice(now.end);
+      if (before && !/[\s(\[{«“‘„]$/.test(before)) text = " " + text;
+      if (after && !/^[\s.,;:!?…)\]}»”’]/.test(after)) text += " ";
+      var value = before + text + after, caret = before.length + text.length;
+      if (!shown) { drafts[id] = {value: value, start: caret, end: caret}; return null; }
+      field.value = value;
+      field.setSelectionRange(caret, caret);
+      field.dispatchEvent(new Event("input", {bubbles: true}));
+      return field;
+    };
+  })();
+  // Dictation in the Claude chat (#157, docs/dictation.md): 🎤 Dictate (or M) records from
+  // the microphone, Stop sends the recording to /api/dictation, and the text it answers
+  // with goes into the message box. Nothing is sent to Claude: that stays Ask Claude.
+  // There is one dictation in the page at a time. The chat is drawn again under it (polls,
+  // the panel moving to another vacancy), so its state lives here and is drawn into
+  // whatever chat is on the screen: the server always draws the buttons idle.
+  (function () {
+    var IDLE = "🎤 Dictate", LIMIT = 10 * 60 * 1000;
+    var STOPPED = "Stopped before the text came. The recording is kept.";
+    var TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+    // {id: the vacancy, phase: opening | recording | sending | failed, ...}; null: idle
+    var rec = null, ticker = null, held = null;
+    // what the line under the buttons says while idle, and the vacancy it says it for
+    var message = "", messageFor = null;
+    var coarse = window.matchMedia("(pointer: coarse)");
+    function parts() {
+      var section = document.getElementById("claude-section");
+      var main = section && section.querySelector('[data-dictate="main"]');
+      if (!main) return null;
+      var found = {id: section.dataset.opportunity, main: main};
+      ["label", "cancel", "retry", "discard", "note"].forEach(function (name) {
+        found[name] = section.querySelector('[data-dictate="' + name + '"]');
+      });
+      return found;
+    }
+    function live() { return !!rec && (rec.phase === "opening" || rec.phase === "recording"); }
+    window.jrDictating = live;
+    function clock() {
+      var seconds = Math.floor((Date.now() - rec.started) / 1000);
+      return Math.floor(seconds / 60) + ":" + ("0" + seconds % 60).slice(-2);
+    }
+    function render(text) {
+      var p = parts();
+      if (text !== undefined) { message = text; messageFor = p && p.id; }
+      if (!p) return;
+      // a line about one vacancy is not shown under the chat of another
+      if (messageFor !== p.id) message = "";
+      var phase = rec ? rec.phase : "idle";
+      p.main.hidden = phase === "failed";
+      p.main.disabled = phase === "opening" || phase === "sending";
+      p.main.classList.toggle("btn-danger", phase === "recording");
+      p.main.classList.toggle("btn-outline-secondary", phase !== "recording");
+      p.label.textContent = phase === "recording" ? "■ Stop " + clock() : phase === "sending" ? "Transcribing…" : IDLE;
+      p.cancel.hidden = phase === "idle" || phase === "failed";
+      p.retry.hidden = p.discard.hidden = phase !== "failed";
+      p.note.textContent = phase === "opening" ? "Waiting for the microphone: allow it if the browser asks."
+        : phase === "failed" ? rec.reason : phase === "idle" ? message : "";
+    }
+    function release(stream) {
+      if (stream) stream.getTracks().forEach(function (track) { track.stop(); });
+    }
+    function watching(on) {
+      if (on && !ticker) ticker = setInterval(watch, 250);
+      if (!on && ticker) { clearInterval(ticker); ticker = null; }
+    }
+    // The chat of the recording's vacancy left the screen, or the time is up: what was
+    // said so far becomes text. Also counts the seconds on the button.
+    function watch() {
+      if (!live()) return;
+      var p = parts();
+      if (!p || p.id !== rec.id) { if (rec.phase === "opening") cancel(); else stop(); }
+      else if (rec.phase === "recording") {
+        if (Date.now() - rec.started >= LIMIT) stop(); else p.label.textContent = "■ Stop " + clock();
+      }
+    }
+    function start(byKey) {
+      var p = parts();
+      // not for a chat that is not shown, as the panel of a narrow window
+      if (rec || !p || p.main.offsetParent === null) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+        render("This page gets no microphone: a browser gives it only to https:// pages and to 127.0.0.1.");
+        return;
+      }
+      // the button is disabled while the browser asks, which takes the focus from it
+      var mine = rec = {id: p.id, phase: "opening", focus: byKey || document.activeElement === p.main};
+      render("");
+      watching(true);
+      if (byKey) p.main.scrollIntoView({block: "nearest", behavior: "instant"});
+      navigator.mediaDevices.getUserMedia({audio: true}).then(function (stream) {
+        // cancelled while the browser asked
+        if (rec !== mine) { release(stream); return; }
+        record(stream);
+      }, function (error) {
+        if (rec !== mine) return;
+        rec = null;
+        watching(false);
+        render(error && (error.name === "NotFoundError" || error.name === "OverconstrainedError")
+          ? "The microphone is not available: the browser found none."
+          : "The microphone is not available. Allow it for this site in the browser's site settings and press the button again.");
+      });
+    }
+    function record(stream) {
+      var mine = rec, type = null, recorder;
+      if (MediaRecorder.isTypeSupported) type = TYPES.filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+      mine.chunks = [];
+      try {
+        recorder = type ? new MediaRecorder(stream, {mimeType: type}) : new MediaRecorder(stream);
+        recorder.addEventListener("dataavailable", function (event) {
+          if (event.data && event.data.size) mine.chunks.push(event.data);
+        });
+        // Also when the recording ends by itself, as with a microphone that was unplugged.
+        recorder.addEventListener("stop", function () { recorded(mine); });
+        recorder.start();
+      } catch (e) {
+        release(stream);
+        rec = null;
+        watching(false);
+        render("This browser cannot record the microphone.");
+        return;
+      }
+      mine.recorder = recorder;
+      mine.stream = stream;
+      mine.started = Date.now();
+      mine.phase = "recording";
+      render();
+      // Started by the key or with the focus on the button: the focus is on Stop, where
+      // Space and Enter press it, as they would.
+      var p = parts();
+      if (mine.focus && p && !busy()) p.main.focus({preventScroll: true});
+    }
+    function stop() {
+      if (!rec || rec.phase !== "recording") return;
+      rec.phase = "sending";
+      watching(false);
+      render();
+      // its "stop" brings the last data; an ended one has fired it already
+      if (rec.recorder.state !== "inactive") rec.recorder.stop();
+    }
+    // Cancel drops a recording. Once it is on its way to the text there is nothing to
+    // drop but the wait, as when the network went after Stop: the recording is kept.
+    function cancel() {
+      if (rec && rec.phase === "sending") {
+        rec.stopped = true;
+        if (rec.abort) rec.abort.abort();
+        return;
+      }
+      if (!live()) return;
+      var mine = rec;
+      rec = null;
+      watching(false);
+      if (mine.recorder && mine.recorder.state !== "inactive") mine.recorder.stop();
+      release(mine.stream);
+      render("");
+    }
+    // The recording stays in the page for Try again.
+    function failed(mine, reason) {
+      mine.phase = "failed";
+      mine.reason = reason;
+      mine.stopped = false;
+      mine.abort = null;
+      render();
+    }
+    function recorded(mine) {
+      // the browser's recording mark goes out here, not when the text comes
+      release(mine.stream);
+      if (rec !== mine) return;
+      mine.blob = new Blob(mine.chunks, {type: mine.recorder.mimeType || "audio/webm"});
+      mine.recorder = mine.stream = mine.chunks = null;
+      watching(false);
+      if (!mine.blob.size) { rec = null; render("Nothing was recorded."); return; }
+      // Cancel came before the recorder gave its last data
+      if (mine.stopped) failed(mine, STOPPED); else send();
+    }
+    function send() {
+      var mine = rec;
+      mine.phase = "sending";
+      mine.abort = window.AbortController ? new AbortController() : null;
+      render();
+      fetch("/api/dictation", {
+        method: "POST",
+        headers: {"Content-Type": mine.blob.type || "application/octet-stream"},
+        body: mine.blob,
+        signal: mine.abort ? mine.abort.signal : undefined
+      }).then(function (response) {
+        return response.json().then(null, function () { return null; }).then(function (data) {
+          return {ok: response.ok, data: data || {}};
+        });
+      }, function () {
+        return {ok: false, data: {detail: "Job Radar did not answer."}};
+      }).then(function (result) {
+        if (rec !== mine) return;
+        // also when Cancel cut an answer that had begun: that is not "nothing was heard"
+        if (mine.stopped) failed(mine, STOPPED);
+        else if (!result.ok) failed(mine, typeof result.data.detail === "string" && result.data.detail || "The recognition failed.");
+        else { rec = null; done(mine.id, String(result.data.text || "").trim()); }
+      });
+    }
+    function busy() {
+      var el = document.activeElement, tag = (el && el.tagName || "").toLowerCase();
+      return tag === "input" || tag === "textarea" || tag === "select" || !!(el && el.isContentEditable);
+    }
+    function done(id, text) {
+      if (!text) { render("Nothing was heard."); return; }
+      var typing = busy(), field = window.jrChatInsert(id, text);
+      if (!field) { render("The text waits in the box of the vacancy it was dictated for."); return; }
+      render("");
+      // On a computer the cursor goes to the box, right after the text, unless you are
+      // writing in another field; on a phone that would bring the keyboard up over it.
+      if (!coarse.matches && (!typing || document.activeElement === field)) field.focus({preventScroll: true});
+    }
+    document.addEventListener("click", function (event) {
+      var button = event.target.closest && event.target.closest("button[data-dictate]");
+      if (!button) return;
+      var name = button.dataset.dictate;
+      if (name === "main") { if (!rec) start(false); else stop(); }
+      else if (name === "cancel") cancel();
+      else if (name === "retry") { if (rec && rec.phase === "failed") send(); }
+      else if (name === "discard" && rec && rec.phase === "failed") { rec = null; render(""); }
+    });
+    // M starts a dictation and stops it; Space and Enter stop it too. While one is
+    // opening or recording the keys belong to it: no other key reaches the queue or the
+    // card, so a stray one cannot decide a vacancy while you speak. Typing in a field
+    // and the keys of an open dialog are left alone.
+    document.addEventListener("keydown", function (event) {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+      if (document.querySelector("dialog[open]")) return;
+      var target = event.target, tag = (target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable) return;
+      var key = event.key, m = key.toLowerCase() === "m", press = key === " " || key === "Enter";
+      // Space and Enter on a button or a link press it, as in any page: on Stop that
+      // stops the recording. The queue must not also take the Enter for "open the page".
+      var control = tag === "button" || tag === "a" || tag === "summary";
+      if (press && control && (live() || (target.closest && target.closest(".dictate")))) { event.stopPropagation(); return; }
+      if (!live()) {
+        if (m && !rec && !event.repeat && parts()) { event.preventDefault(); event.stopPropagation(); start(true); }
+        return;
+      }
+      if (key.length !== 1 && key !== "Enter") return;
+      event.stopPropagation();
+      if (!m && !press) return;
+      event.preventDefault();
+      if (!event.repeat) stop();
+    }, true);
+    // A redraw of the chat brings idle buttons: draw the state again, and give the
+    // focus back to the button that had it.
+    document.body.addEventListener("htmx:beforeSwap", function () {
+      var el = document.activeElement;
+      held = el && el.dataset && el.closest("#claude-section") ? el.dataset.dictate || null : null;
+    });
+    function redrawn() {
+      watch();
+      render();
+      var p = parts(), el = p && held && p[held];
+      held = null;
+      if (el && !el.hidden && !el.disabled && document.activeElement === document.body) el.focus({preventScroll: true});
+    }
+    document.body.addEventListener("htmx:afterSwap", redrawn);
+    document.body.addEventListener("htmx:historyRestore", redrawn);
   })();
 </script>
 </body>

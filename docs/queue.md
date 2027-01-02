@@ -37,13 +37,14 @@ Pick a vacancy in the list, read the panel, decide. After **interested**, **igno
 | `I` / `X` / `A` | Interested / ignore / applied |
 | `O` | Open the posting on its site (LinkedIn, hh.ru, …) in a new tab |
 | `C` | Go to the end of the Claude chat, cursor in the message box |
+| `M` | Dictate into the Claude chat: start a recording, and stop it ([dictation.md](dictation.md)) |
 | `D` / `H` | Go to the description / the company history |
 | `Enter` | Open the vacancy page |
 | `/` | Search |
 | `[` | Hide / show the vacancy list |
 | `U` (or `Z`) | Undo your last decision, after asking (works on every page) |
 
-Keys are ignored while you type in a field; `Esc` leaves the field. `O`, `C`, `D` and `H` work on the vacancy page too.
+Keys are ignored while you type in a field; `Esc` leaves the field. `O`, `C`, `D`, `H` and `M` work on the vacancy page too. While a dictation is being recorded the keys belong to it: only `M`, `Space` and `Enter` act, and they stop it.
 
 **Hide the list.** The button with the sidebar icon at the left of the toolbar (or `[`) hides the vacancy list, and the panel takes the whole width. Press it again to bring the list back. The browser remembers the choice, so the queue opens the way you left it. With the list hidden, `J` / `K` and the other keys work as before: the panel moves through the same list. On a phone the list is the page, so there is no button.
 

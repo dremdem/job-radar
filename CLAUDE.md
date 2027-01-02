@@ -44,7 +44,7 @@ models  db  config  mail
 - `jobs/`: background work: `pipeline.py` (every sync step), `sync_job.py`, `description_job.py`. `demo.py` fills a demo database.
 - `analytics/`: reports per period: `periods.py`, `reports.py` (the sections and the stored reports), one module per section. It only reads what the layers below stored.
 - `sources/`: everything that brings vacancies and mail in: `gmail/`, `linkedin/`, `hh/`, `telegram/`, `boards/`, `manual.py`; shared `titles.py` and `http.py`. A new source goes here.
-- `ai/`: `local/` (Ollama), `claude/` (Claude Code), `skills.py`.
+- `ai/`: `local/` (Ollama), `claude/` (Claude Code), `skills.py`, `dictation.py` (the client of the speech-to-text service).
 - `history/`: what happened with a company: applications, rejections, contacts.
 - `review/`: the queue: auto-ignore, applied duplicates, notes, suggestions.
 - `scoring/`: checks that need no model and no decision: `rules.py`, `description.py`, `language.py`, `findings.py` (reads stored model answers).
